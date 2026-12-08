@@ -86,12 +86,7 @@ func (a *app) addReadTools(s *mcp.Server, d string) {
 			ms = ms[:min(len(ms), n)]
 			out := make([]monitorSummary, 0, len(ms))
 			for _, m := range ms {
-				sum := monitorSummary{ID: m.ID, Name: cut(m.Name, cutName), Status: state(m.Enabled, m.Status, "unknown"),
-					Type: m.CheckType, URL: cut(safeURL(m.TargetURL), cutName), IntervalSeconds: m.IntervalSeconds}
-				if m.Enabled {
-					sum.StatusSince = m.StatusSince
-				}
-				out = append(out, sum)
+				out = append(out, summarizeMonitor(m, "unknown"))
 			}
 			return struct {
 				Monitors []monitorSummary `json:"monitors"`
@@ -111,12 +106,7 @@ func (a *app) addReadTools(s *mcp.Server, d string) {
 			js = js[:min(len(js), n)]
 			out := make([]jobSummary, 0, len(js))
 			for _, j := range js {
-				sum := jobSummary{ID: j.ID, Name: cut(j.Name, cutName), Status: jobStatus(j), Schedule: schedule(j),
-					URL: cut(safeURL(j.TargetURL), cutName), LastRunAt: j.LastRunAt}
-				if j.Enabled {
-					sum.NextRunAt = j.NextRunAt
-				}
-				out = append(out, sum)
+				out = append(out, summarizeJob(j))
 			}
 			return struct {
 				Jobs []jobSummary `json:"jobs"`
@@ -214,6 +204,27 @@ func (a *app) addReadTools(s *mcp.Server, d string) {
 				Limits []api.Limit `json:"limits"`
 			}{limits}, nil
 		})
+}
+
+// summarizeMonitor is the short form of m; none is its status when the API
+// gave none.
+func summarizeMonitor(m api.Monitor, none string) monitorSummary {
+	sum := monitorSummary{ID: m.ID, Name: cut(m.Name, cutName), Status: state(m.Enabled, m.Status, none),
+		Type: m.CheckType, URL: cut(safeURL(m.TargetURL), cutName), IntervalSeconds: m.IntervalSeconds}
+	if m.Enabled {
+		sum.StatusSince = m.StatusSince
+	}
+	return sum
+}
+
+// summarizeJob is the short form of j.
+func summarizeJob(j api.Job) jobSummary {
+	sum := jobSummary{ID: j.ID, Name: cut(j.Name, cutName), Status: jobStatus(j), Schedule: schedule(j),
+		URL: cut(safeURL(j.TargetURL), cutName), LastRunAt: j.LastRunAt}
+	if j.Enabled {
+		sum.NextRunAt = j.NextRunAt
+	}
+	return sum
 }
 
 // listLimit is the limit of a list tool: 0 means not given.
