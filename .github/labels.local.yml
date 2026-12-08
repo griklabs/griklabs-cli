@@ -1,0 +1,6 @@
+- name: "area:cli"
+  color: "0052cc"
+  description: Commands, flags, output and exit codes
+- name: "area:release"
+  color: "0052cc"
+  description: Tagging, semver, release builds

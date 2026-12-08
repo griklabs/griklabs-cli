@@ -1,0 +1,4 @@
+# devenv inputs. Pinned by devenv.lock (generated on first `devenv up`).
+inputs:
+  nixpkgs:
+    url: github:cachix/devenv-nixpkgs/rolling
