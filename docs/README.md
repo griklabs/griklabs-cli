@@ -30,7 +30,7 @@ Plan: [EPIC-03](epics/EPIC-03-commands.md).
 | T2 | Output, exit codes, `keys list` and `limits` | ✅ done (PR #9) |
 | T3 | `cron` | ✅ done (PR #10) |
 | T4 | `uptime` | ✅ done (PR #11) |
-| T5 | `email check` | ⬜ next |
+| T5 | `email check` | ✅ done (PR #12) |
 
 ### EPIC-04 — Local MCP server
 
@@ -38,7 +38,7 @@ Plan: [EPIC-04](epics/EPIC-04-mcp.md).
 
 | Task | Title | Status |
 |---|---|---|
-| T1 | `griklabs mcp` with read tools | ⬜ |
+| T1 | `griklabs mcp` with read tools | ⬜ next |
 | T2 | Tools that change things, and setup instructions | ⬜ |
 
 ### EPIC-05 — Email Relay
