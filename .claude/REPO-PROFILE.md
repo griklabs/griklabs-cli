@@ -7,9 +7,19 @@
 - **lang**: Go
 - **what it is**: `griklabs`, the command-line client for GrikLabs
 
-## Work source
+## Work source (`/task`)
 
-GitHub issues. The current milestone's plan is `docs/C1.md`. No epic board.
+**Epic mode.** `/task <epic> <tasknum>` reads `docs/epics/EPIC-<epic>-*.md § T<n>`;
+`/task next` reads the board in `docs/README.md`. Each task's PR updates its row.
+
+C1 is not an epic: its plan is `docs/C1.md`. Other work comes from GitHub issues.
+
+## Docs
+
+- **progress board**: `docs/README.md`
+- **epics**: `docs/epics/EPIC-*.md`
+- **per-task specs**: `docs/specs/`. They are committed, so `public-repo` applies.
+- **design trail**: an issue comment only
 
 ## Verify
 

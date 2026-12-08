@@ -1,0 +1,51 @@
+# Plan and progress
+
+The progress board. `/task next` reads this file, and each task's PR updates its
+row. An epic's number is its milestone's: C2 is EPIC-02.
+
+Status: ⬜ todo · ⬜ next · ✅ done
+
+### C1 — Installable pre-release
+
+Plan: [C1.md](C1.md). Not run with `/task`: step 4, the install script, is in
+progress; step 5, the pre-release tag, is the owner's.
+
+### EPIC-02 — Sign in
+
+Plan: [EPIC-02](epics/EPIC-02-sign-in.md).
+
+| Task | Title | Status |
+|---|---|---|
+| T1 | API client and `whoami` | ⬜ next |
+| T2 | Stored key and `logout` | ⬜ |
+| T3 | `login` | ⬜ |
+
+### EPIC-03 — Commands
+
+Plan: [EPIC-03](epics/EPIC-03-commands.md).
+
+| Task | Title | Status |
+|---|---|---|
+| T1 | Generated API clients | ⬜ |
+| T2 | Output, exit codes, `keys list` and `limits` | ⬜ |
+| T3 | `cron` | ⬜ |
+| T4 | `uptime` | ⬜ |
+| T5 | `email check` | ⬜ |
+
+### EPIC-04 — Local MCP server
+
+Plan: [EPIC-04](epics/EPIC-04-mcp.md).
+
+| Task | Title | Status |
+|---|---|---|
+| T1 | `griklabs mcp` with read tools | ⬜ |
+| T2 | Tools that change things, and setup instructions | ⬜ |
+
+### EPIC-05 — Email Relay
+
+Plan: [EPIC-05](epics/EPIC-05-relay.md).
+
+| Task | Title | Status |
+|---|---|---|
+| T1 | `relay` commands | ⬜ |
+| T2 | `relay` MCP tools | ⬜ |
