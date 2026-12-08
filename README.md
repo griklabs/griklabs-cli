@@ -34,6 +34,28 @@ account, and `griklabs logout` revokes the key and deletes it.
 In CI, set `GRIKLABS_API_KEY` instead. `login` and `logout` refuse to run while
 it is set.
 
+## Commands
+
+```
+griklabs keys list     # your API keys, revoked ones marked
+griklabs limits        # usage and caps for every product
+```
+
+`--output table` (the default) prints a table; `--output json` prints JSON on
+stdout. Messages and errors always go to stderr, as text. Both commands also take
+`--domain`. A cap of 1000000 or more is shown as `unmetered` (JSON: `"cap": null`,
+`"unmetered": true`).
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | success |
+| 1 | any other failure: no connection, timeout, interrupted login |
+| 2 | bad usage: unknown command, bad option or argument, invalid domain |
+| 3 | sign-in problem: no or invalid key, keychain unavailable, login denied or expired |
+| 4 | API error: any other error reply, or a reply the CLI cannot read |
+
 ## Verify a download
 
 Release files carry a signed build attestation. With the GitHub CLI:

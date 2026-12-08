@@ -19,6 +19,21 @@ Commands:
   login     sign in through the browser and store an API key
   whoami    show the account the API key belongs to
   logout    revoke the stored API key and delete it
+  keys      list the account's API keys (keys list)
+  limits    show the account's usage limits
+
+Options of keys list and limits:
+  --domain host            service domain (default: GRIKLABS_DOMAIN, or griklabs.com)
+  --output table|json      output format (default table); JSON goes to stdout
+
+Messages and errors go to stderr.
+
+Exit codes:
+  0  success
+  1  other failure (no connection, timeout, interrupted login)
+  2  bad usage
+  3  sign-in problem (no or invalid key, login denied or expired)
+  4  API error, or a reply the CLI cannot read
 `
 
 // app holds what commands need from the outside, so tests can replace it.
@@ -49,10 +64,19 @@ type command struct {
 
 func main() {
 	a := &app{out: os.Stdout, errOut: os.Stderr, getenv: os.Getenv, keys: keychain.Store{}, hostname: os.Hostname, openURL: openBrowser}
-	if err := a.run(os.Args[1:]); err != nil {
-		fmt.Fprintln(os.Stderr, "griklabs:", err)
-		os.Exit(1)
+	os.Exit(a.exec(os.Args[1:]))
+}
+
+// exec runs the command, prints its error to errOut and returns the exit code.
+func (a *app) exec(args []string) int {
+	err := a.run(args)
+	if err == nil {
+		return exitOK
 	}
+	if a.errOut != nil {
+		_, _ = fmt.Fprintln(a.errOut, "griklabs:", err)
+	}
+	return exitCode(err)
 }
 
 func (a *app) run(args []string) error {
@@ -68,6 +92,7 @@ func (a *app) run(args []string) error {
 		{"help", help}, {"-h", help}, {"--help", help},
 		{"version", ver}, {"--version", ver},
 		{"login", a.login}, {"whoami", a.whoami}, {"logout", a.logout},
+		{"keys", a.keysGroup}, {"limits", a.limits},
 	}
 	if len(args) == 0 {
 		args = []string{"help"}
@@ -82,7 +107,17 @@ func dispatch(cmds []command, args []string) error {
 			return c.run(args[1:])
 		}
 	}
-	return fmt.Errorf("unknown command %q (run \"griklabs help\")", args[0])
+	return usageErr(fmt.Errorf("unknown command %q (run \"griklabs help\")", args[0]))
+}
+
+// hasCommand reports whether cmds has a command called name.
+func hasCommand(cmds []command, name string) bool {
+	for _, c := range cmds {
+		if c.name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // buildVersion is set by the release build.

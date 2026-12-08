@@ -32,6 +32,9 @@ func NewHTTPClient() *http.Client {
 	return &http.Client{Timeout: 30 * time.Second}
 }
 
+// ErrInvalidDomain is the error of ParseDomain.
+var ErrInvalidDomain = errors.New("invalid domain: want a bare host name such as griklabs.com")
+
 // ParseDomain accepts a bare host name and returns it lower-cased. The error
 // never contains the value, which may be a key typed by mistake.
 func ParseDomain(s string) (string, error) {
@@ -43,7 +46,7 @@ func ParseDomain(s string) (string, error) {
 		}
 	}
 	if !ok {
-		return "", errors.New("invalid domain: want a bare host name such as griklabs.com")
+		return "", ErrInvalidDomain
 	}
 	return d, nil
 }
@@ -85,6 +88,20 @@ type tempError struct{ msg string }
 
 func (e *tempError) Error() string { return e.msg }
 
+// ReplyError is a reply the CLI cannot use: a non-2xx status not in the API's
+// format, or a 2xx body it cannot read. It is not an *Error.
+type ReplyError struct {
+	Status int // 0 when unknown
+	msg    string
+}
+
+func (e *ReplyError) Error() string { return e.msg }
+
+// Unexpected is the error for a reply from host that the CLI cannot read.
+func Unexpected(host string) error {
+	return &ReplyError{msg: "unexpected response from " + host}
+}
+
 func temporaryStatus(status int) bool {
 	return status == http.StatusTooManyRequests || status >= 500
 }
@@ -96,8 +113,20 @@ func IsTemporary(err error) bool {
 	if errors.As(err, &te) {
 		return true
 	}
+	var re *ReplyError
+	if errors.As(err, &re) {
+		return temporaryStatus(re.Status)
+	}
 	var ae *Error
 	return errors.As(err, &ae) && temporaryStatus(ae.Status)
+}
+
+// IsReply reports whether err is a reply from the server, an *Error or a
+// *ReplyError, however it is wrapped.
+func IsReply(err error) bool {
+	var ae *Error
+	var re *ReplyError
+	return errors.As(err, &ae) || errors.As(err, &re)
 }
 
 // reply is a complete HTTP reply.
@@ -182,10 +211,7 @@ func (c *Client) transmit(req *http.Request, host, secret string) (*reply, error
 // statusError is the error for a non-2xx reply that is not in the API's format.
 func (c *Client) statusError(r *reply, secret string) error {
 	msg := fmt.Sprintf("%s returned %s", r.host, c.clean(r.text, secret))
-	if temporaryStatus(r.status) {
-		return &tempError{msg}
-	}
-	return errors.New(msg)
+	return &ReplyError{Status: r.status, msg: msg}
 }
 
 // Do sends the request to https://<service>.<Domain><path> and decodes a 2xx
@@ -242,13 +268,13 @@ func (c *Client) decode(r *reply, out any) error {
 		return &Error{Status: r.status, Code: c.clean(e.Error.Code), Message: c.clean(e.Error.Message)}
 	}
 	if out != nil && json.Unmarshal(r.body, out) != nil {
-		return c.unexpected(r.host)
+		return c.unexpected(r)
 	}
 	return nil
 }
 
-func (c *Client) unexpected(host string) error {
-	return fmt.Errorf("unexpected response from %s", host)
+func (c *Client) unexpected(r *reply) error {
+	return &ReplyError{Status: r.status, msg: "unexpected response from " + r.host}
 }
 
 // Whoami is the reply of GET /v1/whoami.
@@ -280,7 +306,7 @@ func (c *Client) Whoami(ctx context.Context) (*Whoami, error) {
 	w.Key.Name = c.clean(g.Key.Name)
 	if w.Account.ID == "" {
 		d, _ := ParseDomain(c.Domain)
-		return nil, c.unexpected("id." + d)
+		return nil, Unexpected("id." + d)
 	}
 	return &w, nil
 }

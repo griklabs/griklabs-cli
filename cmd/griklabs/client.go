@@ -26,27 +26,47 @@ func (a *app) domainFlag(fs *flag.FlagSet) *string {
 // parseDomainFlag parses the arguments of a command that takes only --domain.
 // handled is true when -h printed the usage.
 func (a *app) parseDomainFlag(name string, args []string) (domain string, handled bool, err error) {
+	domain, _, handled, err = a.parseFlags(name, args, false)
+	return domain, handled, err
+}
+
+// parseFlags parses the arguments of a command that takes --domain and, when
+// output is set, --output. handled is true when -h printed the usage. Bad
+// usage is a usageError.
+func (a *app) parseFlags(name string, args []string, output bool) (domain, format string, handled bool, err error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	d := a.domainFlag(fs)
+	o := new(string)
+	if output {
+		o = fs.String("output", formatTable, "output format")
+	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
-			if _, err := fmt.Fprintf(a.out, "Usage: griklabs %s [--domain host]\n", name); err != nil {
-				return "", false, err
+			text := "Usage: griklabs " + name + " [--domain host]"
+			if output {
+				text += " [--output table|json]"
+			}
+			text += "\n  --domain string\n    \tservice domain (default: GRIKLABS_DOMAIN, or griklabs.com)\n"
+			if output {
+				text += "  --output string\n    \toutput format: table or json (default table)\n"
 			}
 			// Fixed text: the flag default would echo GRIKLABS_DOMAIN.
-			if _, err := io.WriteString(a.out, "  --domain string\n    \tservice domain (default: GRIKLABS_DOMAIN, or griklabs.com)\n"); err != nil {
-				return "", false, err
+			if _, err := io.WriteString(a.out, text); err != nil {
+				return "", "", false, err
 			}
-			return "", true, nil
+			return "", "", true, nil
 		}
 		// flag's own message would echo the argument.
-		return "", false, fmt.Errorf(`invalid option (run "griklabs %s -h")`, name)
+		return "", "", false, usageErr(fmt.Errorf(`invalid option (run "griklabs %s -h")`, name))
 	}
 	if fs.NArg() > 0 {
-		return "", false, fmt.Errorf("%s takes no arguments", name)
+		return "", "", false, usageErr(fmt.Errorf("%s takes no arguments", name))
 	}
-	return *d, false, nil
+	if output && *o != formatTable && *o != formatJSON {
+		return "", "", false, usageErr(errors.New("invalid --output: want table or json"))
+	}
+	return *d, *o, false, nil
 }
 
 // errNoKey means neither GRIKLABS_API_KEY nor the keychain holds a key.
@@ -77,7 +97,7 @@ func (a *app) newClient(domain string) (*api.Client, error) {
 	key := a.envKey()
 	if key != "" {
 		if !visibleASCII(key) {
-			return nil, errors.New("invalid API key: GRIKLABS_API_KEY has characters outside visible ASCII")
+			return nil, signInErr(errors.New("invalid API key: GRIKLABS_API_KEY has characters outside visible ASCII"))
 		}
 	} else {
 		key, err = a.keys.Get(d)
@@ -88,7 +108,7 @@ func (a *app) newClient(domain string) (*api.Client, error) {
 			return nil, err
 		}
 		if key == "" || !visibleASCII(key) {
-			return nil, errors.New("invalid stored API key")
+			return nil, signInErr(errors.New("invalid stored API key"))
 		}
 	}
 	return a.client(d, key), nil

@@ -31,7 +31,7 @@ func (a *app) login(args []string) error {
 	}
 	// The variable wins over the stored key, so a new key would go unused.
 	if a.envKey() != "" {
-		return errors.New("GRIKLABS_API_KEY is set, so nothing was logged in: unset it and try again")
+		return signInErr(errors.New("GRIKLABS_API_KEY is set, so nothing was logged in: unset it and try again"))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -97,7 +97,7 @@ func (a *app) deviceLogin(ctx context.Context, d string) error {
 	// From here on an interrupt must not stop the work.
 	bg := context.WithoutCancel(ctx)
 	if err != nil {
-		return err
+		return loginDenied(err)
 	}
 	if ctx.Err() != nil {
 		if newC.RevokeSelf(bg) != nil {
@@ -184,7 +184,7 @@ func (a *app) poll(ctx context.Context, c *api.Client, auth *api.DeviceAuth, dea
 				if ctx.Err() != nil {
 					return "", errInterrupted
 				}
-				return "", fmt.Errorf("unexpected response from id.%s", d)
+				return "", api.Unexpected("id." + d)
 			}
 			return key, nil
 		}
@@ -200,4 +200,14 @@ func (a *app) poll(ctx context.Context, c *api.Client, auth *api.DeviceAuth, dea
 			return "", err
 		}
 	}
+}
+
+// loginDenied marks a denied or expired login as a sign-in problem. Other
+// errors pass through.
+func loginDenied(err error) error {
+	var ae *api.Error
+	if errors.As(err, &ae) && (ae.Code == "access_denied" || ae.Code == "expired_token") {
+		return signInErr(err)
+	}
+	return err
 }
