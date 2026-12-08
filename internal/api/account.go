@@ -31,10 +31,10 @@ type Limit struct {
 	Level     string `json:"level"`
 }
 
-// unexpectedID is the error for a reply from the id service that lacks something.
-func (c *Client) unexpectedID() error {
+// unexpectedAt is the error for a reply from the service that lacks something.
+func (c *Client) unexpectedAt(service string) error {
 	d, _ := ParseDomain(c.Domain)
-	return Unexpected("id." + d)
+	return Unexpected(service + "." + d)
 }
 
 func utc(t *time.Time) *time.Time {
@@ -52,12 +52,12 @@ func (c *Client) Keys(ctx context.Context) ([]Key, error) {
 		return nil, err
 	}
 	if g.Keys == nil {
-		return nil, c.unexpectedID()
+		return nil, c.unexpectedAt("id")
 	}
 	keys := make([]Key, 0, len(g.Keys))
 	for _, k := range g.Keys {
 		if k.Id == "" || k.CreatedAt.IsZero() {
-			return nil, c.unexpectedID()
+			return nil, c.unexpectedAt("id")
 		}
 		keys = append(keys, Key{
 			ID:         c.clean(k.Id),
@@ -82,7 +82,7 @@ func (c *Client) Limits(ctx context.Context) ([]Limit, error) {
 		return nil, err
 	}
 	if g.Limits == nil {
-		return nil, c.unexpectedID()
+		return nil, c.unexpectedAt("id")
 	}
 	limits := make([]Limit, 0, len(g.Limits))
 	for _, l := range g.Limits {
