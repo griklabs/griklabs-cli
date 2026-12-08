@@ -1,0 +1,251 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/griklabs/griklabs-cli/internal/api/relay"
+)
+
+// Modes of a relay send.
+const (
+	RelayLive = "live"
+	RelayTest = "test"
+)
+
+// ErrInvalidMode is the error for a send mode that is not live or test. It
+// never contains the value.
+var ErrInvalidMode = errors.New("invalid mode: want live or test")
+
+// RelayMessage is a sent message in a list. The body and headers are left out
+// on purpose. The JSON tags are the CLI's output.
+type RelayMessage struct {
+	ID             string     `json:"id"`
+	From           string     `json:"from"`
+	Subject        string     `json:"subject"`
+	Status         string     `json:"status"`
+	RecipientCount int        `json:"recipient_count"`
+	CreatedAt      time.Time  `json:"created_at"`
+	CompletedAt    *time.Time `json:"completed_at"`
+}
+
+// RelayEvent is one step in the life of a delivery.
+type RelayEvent struct {
+	At       time.Time `json:"at"`
+	Status   string    `json:"status"`
+	Response string    `json:"response"`
+}
+
+// RelayDelivery is the delivery of a message to one recipient. Responses may
+// span lines.
+type RelayDelivery struct {
+	ID            string       `json:"id"`
+	Recipient     string       `json:"recipient"`
+	Kind          string       `json:"kind"`
+	Status        string       `json:"status"`
+	AttemptCount  int          `json:"attempt_count"`
+	LastResponse  *string      `json:"last_response"`
+	NextAttemptAt *time.Time   `json:"next_attempt_at"`
+	Timeline      []RelayEvent `json:"timeline"`
+}
+
+// RelayMessageDetail is a message with its deliveries. Its body, raw source and
+// headers are left out on purpose.
+type RelayMessageDetail struct {
+	ID          string          `json:"id"`
+	From        string          `json:"from"`
+	ReplyTo     *string         `json:"reply_to"`
+	Subject     string          `json:"subject"`
+	Status      string          `json:"status"`
+	SizeBytes   int64           `json:"size_bytes"`
+	CreatedAt   time.Time       `json:"created_at"`
+	CompletedAt *time.Time      `json:"completed_at"`
+	Deliveries  []RelayDelivery `json:"deliveries"`
+}
+
+// RelayDomain is a sending domain.
+type RelayDomain struct {
+	ID         string     `json:"id"`
+	Domain     string     `json:"domain"`
+	Status     string     `json:"status"`
+	ClaimedAt  time.Time  `json:"claimed_at"`
+	VerifiedAt *time.Time `json:"verified_at"`
+	ExpiresAt  *time.Time `json:"expires_at"`
+}
+
+// NewRelayMessage is what a message is sent from. A nil field, or an empty
+// list, is not sent. Mode must be RelayLive or RelayTest and is always sent.
+type NewRelayMessage struct {
+	From           string
+	To, Cc, Bcc    []string
+	ReplyTo        *string
+	Subject        *string
+	Text, HTML     *string
+	Mode           string
+	IdempotencyKey *string
+}
+
+// RelaySent is the reply of a send: the ID of the accepted message and the
+// mode it was sent in.
+type RelaySent struct {
+	ID   string `json:"id"`
+	Mode string `json:"mode"`
+}
+
+// SendRelayMessage sends a message in one request, and never retries: after a
+// timeout the message may have been accepted. It refuses a mode other than
+// live or test before any request.
+func (c *Client) SendRelayMessage(ctx context.Context, n NewRelayMessage) (*RelaySent, error) {
+	if n.Mode != RelayLive && n.Mode != RelayTest {
+		return nil, ErrInvalidMode
+	}
+	mode := relay.SendMessageRequestMode(n.Mode)
+	body := relay.SendMessageRequest{
+		From:    n.From,
+		To:      n.To,
+		ReplyTo: n.ReplyTo,
+		Subject: n.Subject,
+		Text:    n.Text,
+		Html:    n.HTML,
+		Mode:    &mode,
+	}
+	if body.To == nil {
+		body.To = []string{}
+	}
+	if len(n.Cc) > 0 {
+		body.Cc = &n.Cc
+	}
+	if len(n.Bcc) > 0 {
+		body.Bcc = &n.Bcc
+	}
+	params := &relay.SendMessageParams{IdempotencyKey: n.IdempotencyKey}
+	var g relay.MessageAccepted
+	if err := c.Call(ctx, "relay", func(server string) (*http.Request, error) {
+		return relay.NewSendMessageRequest(server, params, body)
+	}, &g); err != nil {
+		return nil, err
+	}
+	if !ValidID(g.Id) {
+		return nil, c.unexpectedAt("relay")
+	}
+	return &RelaySent{ID: c.clean(g.Id), Mode: n.Mode}, nil
+}
+
+func (c *Client) relayMessage(g relay.MessageSummary) (RelayMessage, error) {
+	if g.Id == "" || g.CreatedAt.IsZero() {
+		return RelayMessage{}, c.unexpectedAt("relay")
+	}
+	return RelayMessage{
+		ID:             c.clean(g.Id),
+		From:           c.clean(g.From),
+		Subject:        c.clean(g.Subject),
+		Status:         c.clean(string(g.Status)),
+		RecipientCount: g.RecipientCount,
+		CreatedAt:      g.CreatedAt.UTC(),
+		CompletedAt:    utc(g.CompletedAt),
+	}, nil
+}
+
+// RelayMessages lists the account's messages in the API's order. A limit of 0
+// means all. The sandbox is not listed.
+func (c *Client) RelayMessages(ctx context.Context, limit int) ([]RelayMessage, error) {
+	list, err := collect(limit, func(cursor *string, size int32) ([]RelayMessage, *string, error) {
+		var g relay.MessageList
+		n := int(size)
+		build := func(server string) (*http.Request, error) {
+			return relay.NewListMessagesRequest(server, &relay.ListMessagesParams{Limit: &n, Cursor: cursor})
+		}
+		if err := c.Call(ctx, "relay", build, &g); err != nil {
+			return nil, nil, err
+		}
+		if g.Messages == nil {
+			return nil, nil, c.unexpectedAt("relay")
+		}
+		page := make([]RelayMessage, 0, len(g.Messages))
+		for _, r := range g.Messages {
+			m, err := c.relayMessage(r)
+			if err != nil {
+				return nil, nil, err
+			}
+			page = append(page, m)
+		}
+		return page, g.NextCursor, nil
+	})
+	if errors.Is(err, errPaging) {
+		return nil, c.unexpectedAt("relay")
+	}
+	return list, err
+}
+
+// RelayMessage returns one message with its deliveries. Its body, raw source
+// and headers are dropped.
+func (c *Client) RelayMessage(ctx context.Context, id string) (*RelayMessageDetail, error) {
+	if !ValidID(id) {
+		return nil, ErrInvalidID
+	}
+	var g relay.MessageDetail
+	if err := c.Call(ctx, "relay", func(server string) (*http.Request, error) {
+		return relay.NewGetMessageRequest(server, id)
+	}, &g); err != nil {
+		return nil, err
+	}
+	if g.Id == "" || g.CreatedAt.IsZero() {
+		return nil, c.unexpectedAt("relay")
+	}
+	d := &RelayMessageDetail{
+		ID:          c.clean(g.Id),
+		From:        c.clean(g.From),
+		ReplyTo:     c.cleanPtr(g.ReplyTo, false),
+		Subject:     c.clean(g.Subject),
+		Status:      c.clean(string(g.Status)),
+		SizeBytes:   g.SizeBytes,
+		CreatedAt:   g.CreatedAt.UTC(),
+		CompletedAt: utc(g.CompletedAt),
+		Deliveries:  make([]RelayDelivery, 0, len(g.Deliveries)),
+	}
+	for _, r := range g.Deliveries {
+		v := RelayDelivery{
+			ID:            c.clean(r.Id),
+			Recipient:     c.clean(r.Recipient),
+			Kind:          c.clean(string(r.Kind)),
+			Status:        c.clean(string(r.Status)),
+			AttemptCount:  r.AttemptCount,
+			LastResponse:  c.cleanPtr(r.LastResponse, true),
+			NextAttemptAt: utc(r.NextAttemptAt),
+			Timeline:      make([]RelayEvent, 0, len(r.Timeline)),
+		}
+		for _, e := range r.Timeline {
+			v.Timeline = append(v.Timeline, RelayEvent{At: e.At.UTC(), Status: c.clean(e.Status), Response: c.cleanText(e.Response)})
+		}
+		d.Deliveries = append(d.Deliveries, v)
+	}
+	return d, nil
+}
+
+// RelayDomains lists the account's sending domains in the API's order.
+func (c *Client) RelayDomains(ctx context.Context) ([]RelayDomain, error) {
+	var g relay.DomainList
+	if err := c.Call(ctx, "relay", relay.NewListDomainsRequest, &g); err != nil {
+		return nil, err
+	}
+	if g.Domains == nil {
+		return nil, c.unexpectedAt("relay")
+	}
+	out := make([]RelayDomain, 0, len(g.Domains))
+	for _, r := range g.Domains {
+		if r.Id == "" || r.ClaimedAt.IsZero() {
+			return nil, c.unexpectedAt("relay")
+		}
+		out = append(out, RelayDomain{
+			ID:         c.clean(r.Id),
+			Domain:     c.clean(r.Domain),
+			Status:     c.clean(string(r.Status)),
+			ClaimedAt:  r.ClaimedAt.UTC(),
+			VerifiedAt: utc(r.VerifiedAt),
+			ExpiresAt:  utc(r.ExpiresAt),
+		})
+	}
+	return out, nil
+}

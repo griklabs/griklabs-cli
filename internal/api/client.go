@@ -17,7 +17,7 @@ import (
 	"github.com/griklabs/griklabs-cli/internal/api/account"
 )
 
-const maxBody = 16 << 20
+const maxBody = 32 << 20
 
 // Client calls the services at <service>.<Domain> with the API key.
 type Client struct {

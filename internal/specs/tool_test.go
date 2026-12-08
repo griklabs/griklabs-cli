@@ -336,6 +336,7 @@ func TestRefreshDefaultURLs(t *testing.T) {
 		"https://cron.griklabs.com/openapi.json",
 		"https://uptime.griklabs.com/openapi.json",
 		"https://email.griklabs.com/openapi.json",
+		"https://relay.griklabs.com/openapi.json",
 	}
 	if strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("urls = %v, want %v", got, want)

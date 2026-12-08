@@ -24,9 +24,10 @@ Commands:
   cron      manage cron jobs and see their runs (cron jobs, cron runs)
   uptime    manage uptime monitors and see their status (uptime monitors, uptime status)
   email     check an email address (email check)
+  relay     send email and see what happened to it (relay send, relay messages, relay domains)
   mcp       serve GrikLabs tools to an AI assistant over stdio (takes only --domain)
 
-Options of keys list, limits, cron, uptime and email check:
+Options of keys list, limits, cron, uptime, email check and relay:
   --domain host            service domain (default: GRIKLABS_DOMAIN, or griklabs.com)
   --output table|json      output format (default table); JSON goes to stdout
   --limit n                stop a list after n items (default: all)
@@ -99,7 +100,7 @@ func (a *app) run(args []string) error {
 		{"help", help}, {"-h", help}, {"--help", help},
 		{"version", ver}, {"--version", ver},
 		{"login", a.login}, {"whoami", a.whoami}, {"logout", a.logout},
-		{"keys", a.keysGroup}, {"limits", a.limits}, {"cron", a.cronGroup}, {"uptime", a.uptimeGroup}, {"email", a.emailGroup}, {"mcp", a.mcp},
+		{"keys", a.keysGroup}, {"limits", a.limits}, {"cron", a.cronGroup}, {"uptime", a.uptimeGroup}, {"email", a.emailGroup}, {"relay", a.relayGroup}, {"mcp", a.mcp},
 	}
 	if len(args) == 0 {
 		args = []string{"help"}
