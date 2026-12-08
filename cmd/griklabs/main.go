@@ -24,6 +24,7 @@ Commands:
   cron      manage cron jobs and see their runs (cron jobs, cron runs)
   uptime    manage uptime monitors and see their status (uptime monitors, uptime status)
   email     check an email address (email check)
+  mcp       serve read-only GrikLabs tools to an AI assistant over stdio (takes only --domain)
 
 Options of keys list, limits, cron, uptime and email check:
   --domain host            service domain (default: GRIKLABS_DOMAIN, or griklabs.com)
@@ -43,6 +44,7 @@ Exit codes:
 
 // app holds what commands need from the outside, so tests can replace it.
 type app struct {
+	in       io.Reader // stdin; only mcp reads it
 	out      io.Writer
 	errOut   io.Writer // warnings; nil discards
 	getenv   func(string) string
@@ -68,7 +70,7 @@ type command struct {
 }
 
 func main() {
-	a := &app{out: os.Stdout, errOut: os.Stderr, getenv: os.Getenv, keys: keychain.Store{}, hostname: os.Hostname, openURL: openBrowser}
+	a := &app{in: os.Stdin, out: os.Stdout, errOut: os.Stderr, getenv: os.Getenv, keys: keychain.Store{}, hostname: os.Hostname, openURL: openBrowser}
 	os.Exit(a.exec(os.Args[1:]))
 }
 
@@ -97,7 +99,7 @@ func (a *app) run(args []string) error {
 		{"help", help}, {"-h", help}, {"--help", help},
 		{"version", ver}, {"--version", ver},
 		{"login", a.login}, {"whoami", a.whoami}, {"logout", a.logout},
-		{"keys", a.keysGroup}, {"limits", a.limits}, {"cron", a.cronGroup}, {"uptime", a.uptimeGroup}, {"email", a.emailGroup},
+		{"keys", a.keysGroup}, {"limits", a.limits}, {"cron", a.cronGroup}, {"uptime", a.uptimeGroup}, {"email", a.emailGroup}, {"mcp", a.mcp},
 	}
 	if len(args) == 0 {
 		args = []string{"help"}
