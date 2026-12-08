@@ -16,20 +16,25 @@ const usage = `Usage: griklabs <command>
 Commands:
   help      show this help
   version   print the version
+  login     sign in through the browser and store an API key
   whoami    show the account the API key belongs to
   logout    revoke the stored API key and delete it
 `
 
 // app holds what commands need from the outside, so tests can replace it.
 type app struct {
-	out    io.Writer
-	getenv func(string) string
-	http   *http.Client // nil means api.NewHTTPClient()
-	keys   keyStore
+	out      io.Writer
+	errOut   io.Writer // warnings; nil discards
+	getenv   func(string) string
+	http     *http.Client // nil means api.NewHTTPClient()
+	keys     keyStore
+	hostname func() (string, error) // nil means unknown
+	openURL  func(url string) error // nil opens nothing
 }
 
 // keyStore is the stored API key, one per domain.
 type keyStore interface {
+	Check() error
 	Get(domain string) (string, error)
 	Set(domain, key string) error
 	Delete(domain string) error
@@ -43,7 +48,7 @@ type command struct {
 }
 
 func main() {
-	a := &app{out: os.Stdout, getenv: os.Getenv, keys: keychain.Store{}}
+	a := &app{out: os.Stdout, errOut: os.Stderr, getenv: os.Getenv, keys: keychain.Store{}, hostname: os.Hostname, openURL: openBrowser}
 	if err := a.run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "griklabs:", err)
 		os.Exit(1)
@@ -62,7 +67,7 @@ func (a *app) run(args []string) error {
 	cmds := []command{
 		{"help", help}, {"-h", help}, {"--help", help},
 		{"version", ver}, {"--version", ver},
-		{"whoami", a.whoami}, {"logout", a.logout},
+		{"login", a.login}, {"whoami", a.whoami}, {"logout", a.logout},
 	}
 	if len(args) == 0 {
 		args = []string{"help"}

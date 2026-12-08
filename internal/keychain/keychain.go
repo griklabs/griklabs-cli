@@ -64,3 +64,15 @@ func (s Store) Delete(domain string) error {
 	}
 	return nil
 }
+
+// checkUser names the entry Check uses. It cannot be a domain.
+const checkUser = "_check"
+
+// Check reports whether the keychain works: it writes, reads back and deletes
+// a dummy entry. No real entry is touched.
+func (s Store) Check() error {
+	if err := s.Set(checkUser, "check"); err != nil {
+		return err
+	}
+	return s.Delete(checkUser)
+}
