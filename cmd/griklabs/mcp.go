@@ -44,15 +44,22 @@ func (a *app) mcpServer(d string) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "griklabs", Version: version()},
 		&mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{}})
 	a.addReadTools(s, d)
+	a.addWriteTools(s, d)
 	return s
 }
 
-// addReadTool adds a read-only tool. The key is read on each call, after check
-// has accepted the input, so bad input never touches the key. The result is
-// one text block of compact JSON.
+// addReadTool adds a read-only tool.
 func addReadTool[In any](a *app, s *mcp.Server, domain, name, description string,
 	check func(In) error, do func(context.Context, *api.Client, In) (any, error)) {
-	tool := &mcp.Tool{Name: name, Description: description, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}
+	addTool(a, s, domain, name, description, &mcp.ToolAnnotations{ReadOnlyHint: true}, check, do)
+}
+
+// addTool adds a tool. The key is read on each call, after check has accepted
+// the input, so bad input never touches the key. The result is one text block
+// of compact JSON.
+func addTool[In any](a *app, s *mcp.Server, domain, name, description string, hints *mcp.ToolAnnotations,
+	check func(In) error, do func(context.Context, *api.Client, In) (any, error)) {
+	tool := &mcp.Tool{Name: name, Description: description, Annotations: hints}
 	mcp.AddTool(s, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 		if check != nil {
 			if err := check(in); err != nil {

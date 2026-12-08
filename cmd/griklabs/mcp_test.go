@@ -202,7 +202,12 @@ func answer(status int, body string) func(*http.Request) reply {
 	return func(*http.Request) reply { return reply{status, body} }
 }
 
-var toolNames = []string{"cron_get_run", "cron_list_jobs", "cron_list_runs", "email_check", "keys_list", "limits_get", "uptime_list_monitors"}
+var toolNames = []string{"cron_create_job", "cron_get_run", "cron_list_jobs", "cron_list_runs", "cron_pause_job", "cron_resume_job", "email_check", "keys_list", "limits_get",
+	"uptime_create_monitor", "uptime_list_monitors", "uptime_pause_monitor", "uptime_resume_monitor"}
+
+// readTool is the seven tools that only read.
+var readTool = map[string]bool{"cron_get_run": true, "cron_list_jobs": true, "cron_list_runs": true, "email_check": true,
+	"keys_list": true, "limits_get": true, "uptime_list_monitors": true}
 
 func TestMCPListTools(t *testing.T) {
 	m := startMCP(t, mcpOpts{})
@@ -213,7 +218,7 @@ func TestMCPListTools(t *testing.T) {
 	var got []string
 	for _, tool := range res.Tools {
 		got = append(got, tool.Name)
-		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+		if readTool[tool.Name] && (tool.Annotations == nil || !tool.Annotations.ReadOnlyHint) {
 			t.Errorf("%s is not read-only", tool.Name)
 		}
 		if tool.OutputSchema != nil {

@@ -24,7 +24,7 @@ Commands:
   cron      manage cron jobs and see their runs (cron jobs, cron runs)
   uptime    manage uptime monitors and see their status (uptime monitors, uptime status)
   email     check an email address (email check)
-  mcp       serve read-only GrikLabs tools to an AI assistant over stdio (takes only --domain)
+  mcp       serve GrikLabs tools to an AI assistant over stdio (takes only --domain)
 
 Options of keys list, limits, cron, uptime and email check:
   --domain host            service domain (default: GRIKLABS_DOMAIN, or griklabs.com)

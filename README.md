@@ -92,15 +92,6 @@ the command prints one object with the API's field names, all always present, in
 `canonical_hash` and `data_version`, which the table leaves out. API errors exit 4 (an invalid
 key: 3) with the API's code.
 
-`griklabs mcp [--domain host]` runs a local MCP server on stdin and stdout, so an AI assistant can
-read your account with the key the CLI already has (stored, or `GRIKLABS_API_KEY`). It has seven
-read-only tools: `uptime_list_monitors`, `cron_list_jobs`, `cron_list_runs`, `cron_get_run`,
-`email_check`, `keys_list` and `limits_get`. The key is read on each call, so a `griklabs login`
-during a session takes effect at once. Without a key a tool returns an error that says to run it.
-Results are compact JSON; lists take an optional `limit` (1 to 100, default 20) and say `more`.
-URLs are shown without user info, query and fragment, and long text is cut. A call to
-`email_check` counts against your limits. The server exits 0 when the client closes stdin.
-
 ### Exit codes
 
 | Code | Meaning |
@@ -110,6 +101,77 @@ URLs are shown without user info, query and fragment, and long text is cut. A ca
 | 2 | bad usage: unknown command, bad option or argument, invalid domain |
 | 3 | sign-in problem: no or invalid key, keychain unavailable, login denied or expired |
 | 4 | API error: any other error reply, or a reply the CLI cannot read |
+
+## Use with an AI assistant
+
+`griklabs mcp [--domain host]` runs a local MCP server on stdin and stdout, so an AI assistant can
+use your account with the key the CLI already has (stored, or `GRIKLABS_API_KEY`). Run
+`griklabs login` first: the key then stays out of the assistant's configuration. The key is read
+on each call, so a `griklabs login` during a session takes effect at once. Without a key a tool
+returns an error that says to run it.
+
+Claude Code:
+
+```
+claude mcp add --scope user griklabs -- griklabs mcp
+```
+
+Codex:
+
+```
+codex mcp add griklabs -- griklabs mcp
+```
+
+VS Code: run **MCP: Add Server** in the Command Palette, choose Command (stdio), and enter
+`griklabs mcp`.
+
+Claude Desktop: add this to its configuration file, then restart it.
+
+```json
+{
+  "mcpServers": {
+    "griklabs": {
+      "command": "griklabs",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+- Linux: `~/.config/Claude/claude_desktop_config.json`
+
+Cursor: add this to `~/.cursor/mcp.json`.
+
+```json
+{
+  "mcpServers": {
+    "griklabs": {
+      "type": "stdio",
+      "command": "griklabs",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Desktop apps may not have `~/.local/bin` in their PATH. If one cannot find `griklabs`, use the
+full path that `command -v griklabs` prints as the `command`.
+
+There are 13 tools. Seven only read: `uptime_list_monitors`, `cron_list_jobs`, `cron_list_runs`,
+`cron_get_run`, `email_check`, `keys_list` and `limits_get`. Six change your account:
+`uptime_create_monitor`, `uptime_pause_monitor`, `uptime_resume_monitor`, `cron_create_job`,
+`cron_pause_job` and `cron_resume_job`. The two pause tools are marked destructive, because they
+stop something that is running. Nothing is deleted, and the create tools take no request headers
+or body, which often hold credentials. Keep your assistant's approval prompt on for the tools
+that change things: text an assistant reads, such as a web page, can talk it into a call.
+
+Results are compact JSON. Lists take an optional `limit` (1 to 100, default 20) and say `more`.
+URLs are shown without user info, query and fragment, and long text is cut. A call to
+`email_check` counts against your limits. A create tool sends one request and does not retry: after
+an error that does not come from the API, list before trying again. The server exits 0 when the
+client closes stdin.
 
 ## Verify a download
 
