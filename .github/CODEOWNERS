@@ -3,3 +3,5 @@
 /.goreleaser.yaml @igoryan
 /install.sh @igoryan
 /scripts/** @igoryan
+/internal/api/** @igoryan
+/cmd/griklabs/client.go @igoryan
