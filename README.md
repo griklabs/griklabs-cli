@@ -181,19 +181,27 @@ Cursor: add this to `~/.cursor/mcp.json`.
 Desktop apps may not have `~/.local/bin` in their PATH. If one cannot find `griklabs`, use the
 full path that `command -v griklabs` prints as the `command`.
 
-There are 13 tools. Seven only read: `uptime_list_monitors`, `cron_list_jobs`, `cron_list_runs`,
-`cron_get_run`, `email_check`, `keys_list` and `limits_get`. Six change your account:
-`uptime_create_monitor`, `uptime_pause_monitor`, `uptime_resume_monitor`, `cron_create_job`,
-`cron_pause_job` and `cron_resume_job`. The two pause tools are marked destructive, because they
+There are 17 tools. Ten only read: `uptime_list_monitors`, `cron_list_jobs`, `cron_list_runs`,
+`cron_get_run`, `email_check`, `keys_list`, `limits_get`, `relay_list_messages`,
+`relay_get_message` and `relay_list_domains`. Seven change things: `uptime_create_monitor`,
+`uptime_pause_monitor`, `uptime_resume_monitor`, `cron_create_job`, `cron_pause_job`,
+`cron_resume_job` and `relay_send`. The two pause tools are marked destructive, because they
 stop something that is running. Nothing is deleted, and the create tools take no request headers
 or body, which often hold credentials. Keep your assistant's approval prompt on for the tools
 that change things: text an assistant reads, such as a web page, can talk it into a call.
 
+`relay_send` sends an email. Unlike `griklabs relay send`, it is a test unless the call says
+`mode` is `live`: a test goes to a sandbox and delivers nothing. It is marked destructive, for
+test sends too, because a client reads the mark on the tool, not the call. It takes no
+attachments or custom headers. `relay_list_messages` shows live messages only.
+
 Results are compact JSON. Lists take an optional `limit` (1 to 100, default 20) and say `more`.
 URLs are shown without user info, query and fragment, and long text is cut. A call to
 `email_check` counts against your limits. A create tool sends one request and does not retry: after
-an error that does not come from the API, list before trying again. The server exits 0 when the
-client closes stdin.
+an error that does not come from the API, list before trying again. `relay_send` also sends one
+request, but a test message is in no list, so try again only with the same `idempotency_key` and
+the same input, and use a new key to go from test to live. The server exits 0 when the client
+closes stdin.
 
 ## Verify a download
 

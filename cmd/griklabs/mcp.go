@@ -45,6 +45,7 @@ func (a *app) mcpServer(d string) *mcp.Server {
 		&mcp.ServerOptions{Capabilities: &mcp.ServerCapabilities{}})
 	a.addReadTools(s, d)
 	a.addWriteTools(s, d)
+	a.addRelayTools(s, d)
 	return s
 }
 
