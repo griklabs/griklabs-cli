@@ -104,3 +104,49 @@ func TestReadBackFailures(t *testing.T) {
 		})
 	}
 }
+
+func TestCheck(t *testing.T) {
+	keyring.MockInit()
+	var s Store
+	if err := s.Set("a.test", testKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Get(checkUser); !errors.Is(err, ErrNotFound) {
+		t.Errorf("dummy entry left behind: %v", err)
+	}
+	if got, err := s.Get("a.test"); err != nil || got != testKey {
+		t.Errorf("real entry: %q, %v", got, err)
+	}
+}
+
+func TestCheckFailures(t *testing.T) {
+	boom := errors.New("boom")
+	notFound := func(string, string) (string, error) { return "", keyring.ErrNotFound }
+	other := func(string, string) (string, error) { return "other", nil }
+	stored := func(string, string) (string, error) { return "check", nil }
+	okSet := func(string, string, string) error { return nil }
+	okDel := func(string, string) error { return nil }
+	tests := []struct {
+		name string
+		get  func(string, string) (string, error)
+		set  func(string, string, string) error
+		del  func(string, string) error
+	}{
+		{"write fails", stored, func(string, string, string) error { return boom }, okDel},
+		{"read-back fails", notFound, okSet, okDel},
+		{"read-back differs", other, okSet, okDel},
+		{"delete fails", stored, okSet, func(string, string) error { return boom }},
+		{"delete not effective", stored, okSet, okDel},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			seam(t, tt.get, tt.set, tt.del)
+			if err := (Store{}).Check(); !errors.Is(err, ErrUnavailable) {
+				t.Errorf("err = %v, want ErrUnavailable", err)
+			}
+		})
+	}
+}

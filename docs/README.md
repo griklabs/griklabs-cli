@@ -18,7 +18,7 @@ Plan: [EPIC-02](epics/EPIC-02-sign-in.md).
 |---|---|---|
 | T1 | API client and `whoami` | ✅ done (PR #5) |
 | T2 | Stored key and `logout` | ✅ done (PR #6) |
-| T3 | `login` | ⬜ next |
+| T3 | `login` | ✅ done (PR #7) |
 
 ### EPIC-03 — Commands
 
@@ -26,7 +26,7 @@ Plan: [EPIC-03](epics/EPIC-03-commands.md).
 
 | Task | Title | Status |
 |---|---|---|
-| T1 | Generated API clients | ⬜ |
+| T1 | Generated API clients | ⬜ next |
 | T2 | Output, exit codes, `keys list` and `limits` | ⬜ |
 | T3 | `cron` | ⬜ |
 | T4 | `uptime` | ⬜ |

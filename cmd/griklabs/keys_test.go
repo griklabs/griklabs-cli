@@ -15,10 +15,16 @@ type fakeKeys struct {
 	calls  []string
 	getErr error
 	delErr error
+	chkErr error
 	onDel  func() // runs at the start of Delete
 }
 
 func newFakeKeys() *fakeKeys { return &fakeKeys{m: map[string]string{}} }
+
+func (f *fakeKeys) Check() error {
+	f.calls = append(f.calls, "check")
+	return f.chkErr
+}
 
 func (f *fakeKeys) Get(d string) (string, error) {
 	f.calls = append(f.calls, "get "+d)
@@ -65,9 +71,9 @@ func TestWhoamiKeyChoice(t *testing.T) {
 		{name: "stored key", store: map[string]string{"griklabs.com": stored}, wantAuth: "Bearer " + stored, wantCalls: 1},
 		{name: "blank env uses stored", env: map[string]string{"GRIKLABS_API_KEY": " \n"}, store: map[string]string{"griklabs.com": stored}, wantAuth: "Bearer " + stored, wantCalls: 1},
 		{name: "env wins, store untouched", env: map[string]string{"GRIKLABS_API_KEY": testKey}, store: map[string]string{"griklabs.com": stored}, wantAuth: "Bearer " + testKey},
-		{name: "other domain", args: []string{"--domain", "other.test"}, store: map[string]string{"griklabs.com": stored}, wantErr: "no API key: set GRIKLABS_API_KEY", wantCalls: 1},
+		{name: "other domain", args: []string{"--domain", "other.test"}, store: map[string]string{"griklabs.com": stored}, wantErr: "no API key: run \"griklabs login\" or set GRIKLABS_API_KEY", wantCalls: 1},
 		{name: "upper-case domain", args: []string{"--domain", "Other.Test"}, store: map[string]string{"other.test": stored}, wantAuth: "Bearer " + stored, wantCalls: 1},
-		{name: "nothing stored", wantErr: "no API key: set GRIKLABS_API_KEY", wantCalls: 1},
+		{name: "nothing stored", wantErr: "no API key: run \"griklabs login\" or set GRIKLABS_API_KEY", wantCalls: 1},
 		{name: "no keychain", getErr: keychain.ErrUnavailable, wantErr: keychain.ErrUnavailable.Error(), wantCalls: 1},
 		{name: "invalid stored key", store: map[string]string{"griklabs.com": "gk_bad\x1b"}, wantErr: "invalid stored API key", wantCalls: 1},
 		{name: "empty stored key", store: map[string]string{"griklabs.com": ""}, wantErr: "invalid stored API key", wantCalls: 1},

@@ -7,3 +7,4 @@
 /cmd/griklabs/client.go @igoryan
 /internal/keychain/** @igoryan
 /cmd/griklabs/logout.go @igoryan
+/cmd/griklabs/login.go @igoryan

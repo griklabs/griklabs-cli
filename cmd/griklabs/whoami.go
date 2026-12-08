@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+
+	"github.com/griklabs/griklabs-cli/internal/api"
 )
 
 func (a *app) whoami(args []string) error {
@@ -14,14 +16,23 @@ func (a *app) whoami(args []string) error {
 	if err != nil {
 		return err
 	}
-	w, err := c.Whoami(context.Background())
+	text, err := accountText(context.Background(), c)
 	if err != nil {
 		return err
+	}
+	_, err = fmt.Fprint(a.out, text)
+	return err
+}
+
+// accountText asks who the client's key belongs to and formats the answer.
+func accountText(ctx context.Context, c *api.Client) (string, error) {
+	w, err := c.Whoami(ctx)
+	if err != nil {
+		return "", err
 	}
 	account := w.Account.ID
 	if w.Account.DisplayName != "" {
 		account = fmt.Sprintf("%s (%s)", w.Account.DisplayName, w.Account.ID)
 	}
-	_, err = fmt.Fprintf(a.out, "Account:  %s\nPlan:     %s\nKey:      %s\n", account, w.PlanCode, w.Key.Name)
-	return err
+	return fmt.Sprintf("Account:  %s\nPlan:     %s\nKey:      %s\n", account, w.PlanCode, w.Key.Name), nil
 }

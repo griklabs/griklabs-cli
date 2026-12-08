@@ -61,33 +61,75 @@ func (e *Error) Error() string {
 }
 
 // clean makes server text safe to show. It drops first and redacts second, so
-// dropped characters cannot reassemble the key.
-func (c *Client) clean(s string) string {
+// dropped characters cannot reassemble the key. Each extra secret is redacted
+// too.
+func (c *Client) clean(s string, extra ...string) string {
 	s = strings.Map(func(r rune) rune {
 		if unicode.IsPrint(r) {
 			return r
 		}
 		return -1
 	}, s)
-	if c.Key != "" {
-		s = strings.ReplaceAll(s, c.Key, "[redacted]")
+	for _, k := range append([]string{c.Key}, extra...) {
+		if k != "" {
+			s = strings.ReplaceAll(s, k, "[redacted]")
+		}
 	}
 	return s
 }
 
-// Do sends the request to https://<service>.<Domain><path> and decodes a 2xx
-// JSON reply into out, or ignores its body when out is nil. Errors never contain the key or raw response body.
-func (c *Client) Do(ctx context.Context, method, service, path string, out any) error {
+// tempError is a failure worth retrying that has no API error behind it.
+type tempError struct{ msg string }
+
+func (e *tempError) Error() string { return e.msg }
+
+func temporaryStatus(status int) bool {
+	return status == http.StatusTooManyRequests || status >= 500
+}
+
+// IsTemporary reports whether err is a transport failure, a 429 or a 5xx,
+// however it is wrapped.
+func IsTemporary(err error) bool {
+	var te *tempError
+	if errors.As(err, &te) {
+		return true
+	}
+	var ae *Error
+	return errors.As(err, &ae) && temporaryStatus(ae.Status)
+}
+
+// reply is a complete HTTP reply.
+type reply struct {
+	host   string
+	status int
+	text   string    // the status, e.g. "404 Not Found"
+	body   []byte    // at most maxBody bytes
+	at     time.Time // when the headers arrived
+}
+
+// send sends the request to https://<service>.<Domain><path>. A non-nil form
+// goes in the body, never the query. Authorization is sent only when Key is
+// set. Errors never contain the key or secret.
+func (c *Client) send(ctx context.Context, method, service, path string, form url.Values, secret string) (*reply, error) {
 	domain, err := ParseDomain(c.Domain)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	host := service + "." + domain
-	req, err := http.NewRequestWithContext(ctx, method, "https://"+host+path, nil)
-	if err != nil {
-		return errors.New("invalid request")
+	var body io.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
 	}
-	req.Header.Set("Authorization", "Bearer "+c.Key)
+	req, err := http.NewRequestWithContext(ctx, method, "https://"+host+path, body)
+	if err != nil {
+		return nil, errors.New("invalid request")
+	}
+	if c.Key != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Key)
+	}
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
 	req.Header.Set("User-Agent", c.UserAgent)
 	req.Header.Set("Accept", "application/json")
 
@@ -103,32 +145,51 @@ func (c *Client) Do(ctx context.Context, method, service, path string, out any) 
 		// Only the inner cause is shown, cleaned: the url.Error wrapper quotes the URL.
 		var ne net.Error
 		if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ne) && ne.Timeout() {
-			return fmt.Errorf("request to %s timed out", host)
+			return nil, &tempError{fmt.Sprintf("request to %s timed out", host)}
 		}
 		cause := err
 		var ue *url.Error
 		if errors.As(err, &ue) {
 			cause = ue.Err
 		}
-		return fmt.Errorf("cannot reach %s: %s", host, c.clean(cause.Error()))
+		return nil, &tempError{fmt.Sprintf("cannot reach %s: %s", host, c.clean(cause.Error(), secret))}
 	}
+	at := time.Now()
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))
 	if err != nil {
-		return fmt.Errorf("cannot read the reply from %s", host)
+		return nil, &tempError{fmt.Sprintf("cannot read the reply from %s", host)}
 	}
+	return &reply{host: host, status: resp.StatusCode, text: resp.Status, body: b, at: at}, nil
+}
 
-	if resp.StatusCode/100 != 2 {
+// statusError is the error for a non-2xx reply that is not in the API's format.
+func (c *Client) statusError(r *reply, secret string) error {
+	msg := fmt.Sprintf("%s returned %s", r.host, c.clean(r.text, secret))
+	if temporaryStatus(r.status) {
+		return &tempError{msg}
+	}
+	return errors.New(msg)
+}
+
+// Do sends the request to https://<service>.<Domain><path> and decodes a 2xx
+// JSON reply into out, or ignores its body when out is nil. Errors never contain the key or raw response body.
+func (c *Client) Do(ctx context.Context, method, service, path string, out any) error {
+	r, err := c.send(ctx, method, service, path, nil, "")
+	if err != nil {
+		return err
+	}
+	if r.status/100 != 2 {
 		var e struct {
 			Error struct{ Code, Message string }
 		}
-		if json.Unmarshal(body, &e) != nil || e.Error.Code == "" {
-			return fmt.Errorf("%s returned %s", host, c.clean(resp.Status))
+		if json.Unmarshal(r.body, &e) != nil || e.Error.Code == "" {
+			return c.statusError(r, "")
 		}
-		return &Error{Status: resp.StatusCode, Code: c.clean(e.Error.Code), Message: c.clean(e.Error.Message)}
+		return &Error{Status: r.status, Code: c.clean(e.Error.Code), Message: c.clean(e.Error.Message)}
 	}
-	if out != nil && json.Unmarshal(body, out) != nil {
-		return c.unexpected(host)
+	if out != nil && json.Unmarshal(r.body, out) != nil {
+		return c.unexpected(r.host)
 	}
 	return nil
 }

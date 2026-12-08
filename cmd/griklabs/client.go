@@ -50,7 +50,7 @@ func (a *app) parseDomainFlag(name string, args []string) (domain string, handle
 }
 
 // errNoKey means neither GRIKLABS_API_KEY nor the keychain holds a key.
-var errNoKey = errors.New("no API key: set GRIKLABS_API_KEY")
+var errNoKey = errors.New(`no API key: run "griklabs login" or set GRIKLABS_API_KEY`)
 
 // envKey is GRIKLABS_API_KEY, trimmed; blank counts as not set.
 func (a *app) envKey() string {
@@ -91,6 +91,11 @@ func (a *app) newClient(domain string) (*api.Client, error) {
 			return nil, errors.New("invalid stored API key")
 		}
 	}
+	return a.client(d, key), nil
+}
+
+// client builds an API client for the parsed domain d. An empty key sends none.
+func (a *app) client(d, key string) *api.Client {
 	hc := a.http
 	if hc == nil {
 		hc = api.NewHTTPClient()
@@ -100,5 +105,5 @@ func (a *app) newClient(domain string) (*api.Client, error) {
 		Domain:    d,
 		Key:       key,
 		UserAgent: fmt.Sprintf("griklabs-cli/%s (%s/%s)", strings.Trim(version(), "()"), runtime.GOOS, runtime.GOARCH),
-	}, nil
+	}
 }
