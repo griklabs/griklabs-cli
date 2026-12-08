@@ -59,6 +59,8 @@ griklabs uptime monitors create --name <name> --url <url> [--type <type>]
 griklabs uptime monitors pause <monitor-id>
 griklabs uptime monitors resume <monitor-id>
 griklabs uptime status [--window <window>] [--limit n]
+
+griklabs email check <address>
 ```
 
 `--output table` (the default) prints a table; `--output json` prints JSON on
@@ -80,6 +82,15 @@ when a monitor is down. If your plan keeps less history than the window, the API
 table says so on stderr, and JSON has `window`, `requested_window` and `retention_clamped`. In JSON,
 `monitors list` is `{"monitors": [...]}`; the other monitor commands print one object, with
 `"status": null` after create, pause and resume.
+
+`email check` sends the address exactly as you type it; the CLI does not check its syntax, the
+`Valid syntax` line does. Options may come before or after the address; put `--` before one that
+starts with `-`. The result is a set of signals, not a verdict, so every completed check exits 0:
+invalid syntax, a disposable address, a partial result and an over-cap check too. A signal the API
+could not tell shows as `unknown` (JSON: `null`), never as `no`; missing text shows as `-`. In JSON
+the command prints one object with the API's field names, all always present, including
+`canonical_hash` and `data_version`, which the table leaves out. API errors exit 4 (an invalid
+key: 3) with the API's code.
 
 ### Exit codes
 
