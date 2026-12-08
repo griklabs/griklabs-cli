@@ -20,7 +20,7 @@ func (a *app) logout(args []string) error {
 		return err
 	}
 	if a.envKey() != "" {
-		return errors.New("GRIKLABS_API_KEY is set, so nothing was logged out: unset it and try again")
+		return signInErr(errors.New("GRIKLABS_API_KEY is set, so nothing was logged out: unset it and try again"))
 	}
 	c, err := a.newClient(d)
 	if errors.Is(err, errNoKey) {

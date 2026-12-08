@@ -82,11 +82,11 @@ func (c *Client) DeviceAuthorize(ctx context.Context, host string) (*DeviceAuth,
 		Interval                int64  `json:"interval"`
 	}
 	if json.Unmarshal(r.body, &v) != nil {
-		return nil, c.unexpected(r.host)
+		return nil, c.unexpected(r)
 	}
 	user := c.clean(v.UserCode, v.DeviceCode)
 	if v.DeviceCode == "" || user == "" || v.ExpiresIn <= 0 || !validVerificationURL(v.VerificationURI) {
-		return nil, c.unexpected(r.host)
+		return nil, c.unexpected(r)
 	}
 	a := &DeviceAuth{
 		DeviceCode:      v.DeviceCode,
@@ -121,7 +121,7 @@ func (c *Client) DeviceToken(ctx context.Context, deviceCode string) (string, er
 		AccessToken string `json:"access_token"`
 	}
 	if json.Unmarshal(r.body, &v) != nil || v.AccessToken == "" {
-		return "", c.unexpected(r.host)
+		return "", c.unexpected(r)
 	}
 	return v.AccessToken, nil
 }
