@@ -34,39 +34,110 @@ func (a *app) parseDomainFlag(name string, args []string) (domain string, handle
 // output is set, --output. handled is true when -h printed the usage. Bad
 // usage is a usageError.
 func (a *app) parseFlags(name string, args []string, output bool) (domain, format string, handled bool, err error) {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	p, err := a.parseCmd(cmdSpec{name: name, output: output}, args)
+	if err != nil {
+		return "", "", false, err
+	}
+	if p.handled {
+		return "", "", true, nil
+	}
+	return p.domain, p.format, false, nil
+}
+
+// cmdSpec describes the options and argument of a command, for parseCmd.
+type cmdSpec struct {
+	name    string
+	output  bool                   // takes --output
+	arg     string                 // name of its one argument; empty for none
+	usage   string                 // synopsis after the name; replaces the argument
+	options string                 // help lines of its own options
+	flags   func(fs *flag.FlagSet) // registers its own options
+}
+
+// parsed is the result of parseCmd.
+type parsed struct {
+	domain, format string
+	arg            string          // the argument, when the command takes one
+	given          map[string]bool // options set on the command line
+	handled        bool            // -h printed the usage
+}
+
+// parseCmd parses --domain, --output and the command's own options. Options
+// and the argument may come in any order. Bad usage is a usageError that never
+// echoes an argument or value.
+func (a *app) parseCmd(c cmdSpec, args []string) (*parsed, error) {
+	fs := flag.NewFlagSet(c.name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	d := a.domainFlag(fs)
 	o := new(string)
-	if output {
+	if c.output {
 		o = fs.String("output", formatTable, "output format")
 	}
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			text := "Usage: griklabs " + name + " [--domain host]"
-			if output {
-				text += " [--output table|json]"
+	if c.flags != nil {
+		c.flags(fs)
+	}
+	var rest []string
+	for {
+		err := fs.Parse(args)
+		if err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return &parsed{handled: true}, a.help(c)
 			}
-			text += "\n  --domain string\n    \tservice domain (default: GRIKLABS_DOMAIN, or griklabs.com)\n"
-			if output {
-				text += "  --output string\n    \toutput format: table or json (default table)\n"
-			}
-			// Fixed text: the flag default would echo GRIKLABS_DOMAIN.
-			if _, err := io.WriteString(a.out, text); err != nil {
-				return "", "", false, err
-			}
-			return "", "", true, nil
+			// flag's own message would echo the argument.
+			return nil, usageErr(fmt.Errorf(`invalid option (run "griklabs %s -h")`, c.name))
 		}
-		// flag's own message would echo the argument.
-		return "", "", false, usageErr(fmt.Errorf(`invalid option (run "griklabs %s -h")`, name))
+		more := fs.Args()
+		if len(more) == 0 {
+			break
+		}
+		// After "--" everything is an argument.
+		if used := len(args) - len(more); used > 0 && args[used-1] == "--" {
+			rest = append(rest, more...)
+			break
+		}
+		rest = append(rest, more[0])
+		args = more[1:]
 	}
-	if fs.NArg() > 0 {
-		return "", "", false, usageErr(fmt.Errorf("%s takes no arguments", name))
+	p := &parsed{domain: *d, format: *o, given: map[string]bool{}}
+	fs.Visit(func(f *flag.Flag) { p.given[f.Name] = true })
+	switch {
+	case c.arg == "" && len(rest) > 0:
+		return nil, usageErr(fmt.Errorf("%s takes no arguments", c.name))
+	case c.arg != "" && len(rest) == 0:
+		return nil, usageErr(fmt.Errorf(`%s needs <%s> (run "griklabs %s -h")`, c.name, c.arg, c.name))
+	case len(rest) > 1:
+		return nil, usageErr(fmt.Errorf(`%s takes one argument (run "griklabs %s -h")`, c.name, c.name))
 	}
-	if output && *o != formatTable && *o != formatJSON {
-		return "", "", false, usageErr(errors.New("invalid --output: want table or json"))
+	if len(rest) == 1 {
+		p.arg = rest[0]
 	}
-	return *d, *o, false, nil
+	if c.output && *o != formatTable && *o != formatJSON {
+		return nil, usageErr(errors.New("invalid --output: want table or json"))
+	}
+	return p, nil
+}
+
+// help prints the usage of the command. It is fixed text: the flag default
+// would echo GRIKLABS_DOMAIN.
+func (a *app) help(c cmdSpec) error {
+	text := "Usage: griklabs " + c.name
+	switch {
+	case c.usage != "":
+		text += c.usage
+	case c.arg != "":
+		text += " <" + c.arg + ">"
+	}
+	text += " [--domain host]"
+	if c.output {
+		text += " [--output table|json]"
+	}
+	text += "\n  --domain string\n    \tservice domain (default: GRIKLABS_DOMAIN, or griklabs.com)\n"
+	if c.output {
+		text += "  --output string\n    \toutput format: table or json (default table)\n"
+	}
+	text += c.options
+	_, err := io.WriteString(a.out, text)
+	return err
 }
 
 // errNoKey means neither GRIKLABS_API_KEY nor the keychain holds a key.

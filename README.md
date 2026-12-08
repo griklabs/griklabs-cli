@@ -39,12 +39,29 @@ it is set.
 ```
 griklabs keys list     # your API keys, revoked ones marked
 griklabs limits        # usage and caps for every product
+
+griklabs cron jobs list [--limit n]
+griklabs cron jobs get <job-id>
+griklabs cron jobs create --name <name> --url <url> (--cron <expr> | --every <duration>)
+                          [--timezone <tz>] [--method <method>]
+                          [--header 'Name: value']... [--body <text>]
+griklabs cron jobs pause <job-id>
+griklabs cron jobs resume <job-id>
+griklabs cron runs list <job-id> [--limit n]
+griklabs cron runs get <run-id>
 ```
 
 `--output table` (the default) prints a table; `--output json` prints JSON on
-stdout. Messages and errors always go to stderr, as text. Both commands also take
-`--domain`. A cap of 1000000 or more is shown as `unmetered` (JSON: `"cap": null`,
+stdout. Messages and errors always go to stderr, as text. These commands
+also take `--domain`. A cap of 1000000 or more is shown as `unmetered` (JSON: `"cap": null`,
 `"unmetered": true`).
+
+For `cron`, options may come before or after the ID. `--every` is a duration in whole seconds, such as `5m`. An option you do not give
+is not sent, so the API's default applies. Lists fetch every page, or stop at
+`--limit`. `cron runs get` shows each attempt with its error and response snippet; a
+failed run is still a successful command. A job's headers and body are never
+printed, in either format. IDs must be UUIDs. In JSON, lists are `{"jobs": [...]}`
+and `{"runs": [...]}`; the other commands print one object.
 
 ### Exit codes
 

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 	"text/tabwriter"
 	"time"
 )
@@ -49,4 +50,34 @@ func day(t *time.Time) string {
 		return "-"
 	}
 	return t.UTC().Format(time.DateOnly)
+}
+
+// stamp is t as RFC 3339 in UTC, or "-" when nil.
+func stamp(t *time.Time) string {
+	if t == nil {
+		return "-"
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+// oneLine collapses every run of white space in s to one space, "-" if none is left.
+func oneLine(s string) string {
+	if f := strings.Fields(s); len(f) > 0 {
+		return strings.Join(f, " ")
+	}
+	return "-"
+}
+
+// writeFields writes "Label:  value" lines, values aligned like whoami's.
+func writeFields(w io.Writer, indent string, fields [][2]string) error {
+	width := 0
+	for _, f := range fields {
+		width = max(width, len(f[0]))
+	}
+	var b strings.Builder
+	for _, f := range fields {
+		b.WriteString(indent + f[0] + ":" + strings.Repeat(" ", width-len(f[0])+2) + f[1] + "\n")
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
 }

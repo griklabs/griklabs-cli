@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"io"
 
 	"github.com/griklabs/griklabs-cli/internal/api"
@@ -16,17 +16,23 @@ Subcommands:
 
 // keysGroup is the "keys" command group.
 func (a *app) keysGroup(args []string) error {
+	return a.group("keys", keysUsage, []command{{"list", a.keysList}}, args)
+}
+
+// group runs the subcommand named by args[0] of the command group name, or
+// prints its usage. The subcommands come without the help entries.
+func (a *app) group(name, text string, subs []command, args []string) error {
 	help := func([]string) error {
-		_, err := io.WriteString(a.out, keysUsage)
+		_, err := io.WriteString(a.out, text)
 		return err
 	}
 	if len(args) == 0 {
-		return usageErr(errors.New(`keys needs a subcommand (run "griklabs keys -h")`))
+		return usageErr(fmt.Errorf(`%s needs a subcommand (run "griklabs %s -h")`, name, name))
 	}
-	cmds := []command{{"help", help}, {"-h", help}, {"--help", help}, {"list", a.keysList}}
+	cmds := append([]command{{"help", help}, {"-h", help}, {"--help", help}}, subs...)
 	// Not echoed: it may be a key pasted by mistake.
 	if !hasCommand(cmds, args[0]) {
-		return usageErr(errors.New(`unknown keys subcommand (run "griklabs keys -h")`))
+		return usageErr(fmt.Errorf(`unknown %s subcommand (run "griklabs %s -h")`, name, name))
 	}
 	return dispatch(cmds, args)
 }

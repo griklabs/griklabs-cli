@@ -21,10 +21,12 @@ Commands:
   logout    revoke the stored API key and delete it
   keys      list the account's API keys (keys list)
   limits    show the account's usage limits
+  cron      manage cron jobs and see their runs (cron jobs, cron runs)
 
-Options of keys list and limits:
+Options of keys list, limits and the cron commands:
   --domain host            service domain (default: GRIKLABS_DOMAIN, or griklabs.com)
   --output table|json      output format (default table); JSON goes to stdout
+  --limit n                stop a cron list after n items (default: all)
 
 Messages and errors go to stderr.
 
@@ -92,7 +94,7 @@ func (a *app) run(args []string) error {
 		{"help", help}, {"-h", help}, {"--help", help},
 		{"version", ver}, {"--version", ver},
 		{"login", a.login}, {"whoami", a.whoami}, {"logout", a.logout},
-		{"keys", a.keysGroup}, {"limits", a.limits},
+		{"keys", a.keysGroup}, {"limits", a.limits}, {"cron", a.cronGroup},
 	}
 	if len(args) == 0 {
 		args = []string{"help"}

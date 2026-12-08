@@ -17,7 +17,7 @@ import (
 	"github.com/griklabs/griklabs-cli/internal/api/account"
 )
 
-const maxBody = 1 << 20
+const maxBody = 16 << 20
 
 // Client calls the services at <service>.<Domain> with the API key.
 type Client struct {
@@ -69,8 +69,17 @@ func (e *Error) Error() string {
 // dropped characters cannot reassemble the key. Each extra secret is redacted
 // too.
 func (c *Client) clean(s string, extra ...string) string {
+	return c.scrub(s, false, extra...)
+}
+
+// cleanText is clean for text that may span lines: it keeps \n and \t.
+func (c *Client) cleanText(s string, extra ...string) string {
+	return c.scrub(s, true, extra...)
+}
+
+func (c *Client) scrub(s string, keepSpace bool, extra ...string) string {
 	s = strings.Map(func(r rune) rune {
-		if unicode.IsPrint(r) {
+		if unicode.IsPrint(r) || keepSpace && (r == '\n' || r == '\t') {
 			return r
 		}
 		return -1
