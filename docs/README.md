@@ -7,12 +7,12 @@ Status: ⬜ todo · ⬜ next · ✅ done
 
 ### C1 — Installable pre-release
 
-Plan: [C1.md](C1.md). Not run with `/task`: step 4, the install script, is in
-progress; step 5, the pre-release tag, is the owner's.
+Plan: [C1.md](C1.md). Not run with `/task`. ✅ All five steps are done;
+`v0.1.0-rc.1` is the pre-release.
 
 ### EPIC-02 — Sign in
 
-Plan: [EPIC-02](epics/EPIC-02-sign-in.md).
+Plan: [EPIC-02](epics/EPIC-02-sign-in.md). ✅ Complete.
 
 | Task | Title | Status |
 |---|---|---|
@@ -22,7 +22,7 @@ Plan: [EPIC-02](epics/EPIC-02-sign-in.md).
 
 ### EPIC-03 — Commands
 
-Plan: [EPIC-03](epics/EPIC-03-commands.md).
+Plan: [EPIC-03](epics/EPIC-03-commands.md). ✅ Complete.
 
 | Task | Title | Status |
 |---|---|---|
@@ -34,7 +34,7 @@ Plan: [EPIC-03](epics/EPIC-03-commands.md).
 
 ### EPIC-04 — Local MCP server
 
-Plan: [EPIC-04](epics/EPIC-04-mcp.md).
+Plan: [EPIC-04](epics/EPIC-04-mcp.md). ✅ Complete.
 
 | Task | Title | Status |
 |---|---|---|
@@ -43,7 +43,7 @@ Plan: [EPIC-04](epics/EPIC-04-mcp.md).
 
 ### EPIC-05 — Email Relay
 
-Plan: [EPIC-05](epics/EPIC-05-relay.md).
+Plan: [EPIC-05](epics/EPIC-05-relay.md). ✅ Complete.
 
 | Task | Title | Status |
 |---|---|---|
