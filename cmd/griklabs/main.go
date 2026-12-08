@@ -39,9 +39,15 @@ func run(args []string, out io.Writer) error {
 	}
 }
 
-// version is the module version Go records in the binary: the release tag for
-// `go install ...@vX.Y.Z`.
+// buildVersion is set by the release build.
+var buildVersion string
+
+// version is the release version. Without a release build it is the module
+// version Go records in the binary, e.g. the tag given to `go install`.
 func version() string {
+	if buildVersion != "" {
+		return buildVersion
+	}
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
 		return info.Main.Version
 	}

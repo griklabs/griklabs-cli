@@ -1,2 +1,4 @@
 /.github/** @igoryan
 /.claude/** @igoryan
+/.goreleaser.yaml @igoryan
+/scripts/** @igoryan
