@@ -26,8 +26,8 @@ Plan: [EPIC-03](epics/EPIC-03-commands.md).
 
 | Task | Title | Status |
 |---|---|---|
-| T1 | Generated API clients | ⬜ next |
-| T2 | Output, exit codes, `keys list` and `limits` | ⬜ |
+| T1 | Generated API clients | ✅ done (PR #8) |
+| T2 | Output, exit codes, `keys list` and `limits` | ⬜ next |
 | T3 | `cron` | ⬜ |
 | T4 | `uptime` | ⬜ |
 | T5 | `email check` | ⬜ |

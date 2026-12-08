@@ -1,0 +1,14 @@
+# Settings for oapi-codegen; the package name and paths come from the command line.
+generate:
+  models: true
+  client: true
+output-options:
+  type-mapping:
+    string:
+      formats:
+        # An unusual id must not fail a reply.
+        uuid: {type: string}
+  user-templates:
+    # Replies are decoded by package api, not by generated parsers, whose
+    # names collide with schemas such as ListJobsResponse.
+    client-with-responses.tmpl: "// Replies are decoded by package api.\n"

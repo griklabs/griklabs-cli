@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/griklabs/griklabs-cli/internal/api/account"
 )
 
 const maxBody = 1 << 20
@@ -111,11 +113,10 @@ type reply struct {
 // goes in the body, never the query. Authorization is sent only when Key is
 // set. Errors never contain the key or secret.
 func (c *Client) send(ctx context.Context, method, service, path string, form url.Values, secret string) (*reply, error) {
-	domain, err := ParseDomain(c.Domain)
+	host, err := c.host(service)
 	if err != nil {
 		return nil, err
 	}
-	host := service + "." + domain
 	var body io.Reader
 	if form != nil {
 		body = strings.NewReader(form.Encode())
@@ -130,6 +131,21 @@ func (c *Client) send(ctx context.Context, method, service, path string, form ur
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
+	return c.transmit(req, host, secret)
+}
+
+// host is <service>.<Domain>.
+func (c *Client) host(service string) (string, error) {
+	domain, err := ParseDomain(c.Domain)
+	if err != nil {
+		return "", err
+	}
+	return service + "." + domain, nil
+}
+
+// transmit adds the User-Agent and Accept headers, sends req to host and reads
+// the reply. It follows no redirect. Errors never contain the key or secret.
+func (c *Client) transmit(req *http.Request, host, secret string) (*reply, error) {
 	req.Header.Set("User-Agent", c.UserAgent)
 	req.Header.Set("Accept", "application/json")
 
@@ -179,6 +195,43 @@ func (c *Client) Do(ctx context.Context, method, service, path string, out any) 
 	if err != nil {
 		return err
 	}
+	return c.decode(r, out)
+}
+
+// Call sends the request that build makes for https://<service>.<Domain>, such
+// as a generated New...Request, and decodes a 2xx JSON reply into out. It
+// sends nothing unless the request is still for that scheme and host, and it
+// adds the key only after that check.
+func (c *Client) Call(ctx context.Context, service string, build func(server string) (*http.Request, error), out any) error {
+	host, err := c.host(service)
+	if err != nil {
+		return err
+	}
+	req, err := build("https://" + host)
+	if err != nil || req == nil || req.URL == nil {
+		return errors.New("invalid request")
+	}
+	if req.URL.Scheme != "https" || req.URL.Host != host || req.URL.User != nil || (req.Host != "" && req.Host != host) {
+		return fmt.Errorf("refusing to send a request that is not for %s", host)
+	}
+	req = req.WithContext(ctx)
+	if req.Header == nil {
+		req.Header = http.Header{}
+	}
+	req.Header.Del("Authorization")
+	if c.Key != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Key)
+	}
+	r, err := c.transmit(req, host, "")
+	if err != nil {
+		return err
+	}
+	return c.decode(r, out)
+}
+
+// decode turns a reply into an *Error, or fills out from a 2xx body. Errors
+// never contain the key or the raw body.
+func (c *Client) decode(r *reply, out any) error {
 	if r.status/100 != 2 {
 		var e struct {
 			Error struct{ Code, Message string }
@@ -213,15 +266,18 @@ type Whoami struct {
 
 // Whoami returns the account the key belongs to.
 func (c *Client) Whoami(ctx context.Context) (*Whoami, error) {
-	var w Whoami
-	if err := c.Do(ctx, http.MethodGet, "id", "/v1/whoami", &w); err != nil {
+	var g account.WhoamiResponse
+	if err := c.Call(ctx, "id", account.NewGetWhoamiRequest, &g); err != nil {
 		return nil, err
 	}
-	w.Account.ID = c.clean(w.Account.ID)
-	w.Account.DisplayName = c.clean(w.Account.DisplayName)
-	w.PlanCode = c.clean(w.PlanCode)
-	w.Key.ID = c.clean(w.Key.ID)
-	w.Key.Name = c.clean(w.Key.Name)
+	var w Whoami
+	w.Account.ID = c.clean(g.Account.Id)
+	if g.Account.DisplayName != nil {
+		w.Account.DisplayName = c.clean(*g.Account.DisplayName)
+	}
+	w.PlanCode = c.clean(g.PlanCode)
+	w.Key.ID = c.clean(g.Key.Id)
+	w.Key.Name = c.clean(g.Key.Name)
 	if w.Account.ID == "" {
 		d, _ := ParseDomain(c.Domain)
 		return nil, c.unexpected("id." + d)

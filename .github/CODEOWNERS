@@ -8,3 +8,5 @@
 /internal/keychain/** @igoryan
 /cmd/griklabs/logout.go @igoryan
 /cmd/griklabs/login.go @igoryan
+/internal/specs/** @igoryan
+/Makefile @igoryan

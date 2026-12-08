@@ -1,0 +1,270 @@
+{
+  "components": {
+    "responses": {
+      "InternalError": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "InvalidRequest": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "Unauthenticated": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        },
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "const": "Bearer",
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "CheckRequest": {
+        "properties": {
+          "client": {
+            "maxLength": 32,
+            "pattern": "^[a-z0-9][a-z0-9_.-]*$",
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
+      "CheckResponse": {
+        "properties": {
+          "alias": {
+            "$ref": "#/components/schemas/TriBool"
+          },
+          "allowlisted": {
+            "$ref": "#/components/schemas/TriBool"
+          },
+          "blocklisted": {
+            "$ref": "#/components/schemas/TriBool"
+          },
+          "canonical_hash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "confusable": {
+            "$ref": "#/components/schemas/TriBool"
+          },
+          "data_version": {
+            "type": "string"
+          },
+          "disposable": {
+            "$ref": "#/components/schemas/TriBool"
+          },
+          "dmarc": {
+            "$ref": "#/components/schemas/DMARCPolicy"
+          },
+          "domain": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mx_present": {
+            "$ref": "#/components/schemas/TriBool"
+          },
+          "mx_provider": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "normalized": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "over_cap": {
+            "type": "boolean"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "spf": {
+            "$ref": "#/components/schemas/TriBool"
+          },
+          "suggestion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "syntax_valid": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "normalized",
+          "canonical_hash",
+          "syntax_valid",
+          "domain",
+          "mx_present",
+          "mx_provider",
+          "spf",
+          "dmarc",
+          "disposable",
+          "alias",
+          "confusable",
+          "blocklisted",
+          "allowlisted",
+          "suggestion",
+          "data_version",
+          "over_cap",
+          "partial"
+        ],
+        "type": "object"
+      },
+      "DMARCPolicy": {
+        "enum": [
+          "none",
+          "quarantine",
+          "reject",
+          null
+        ],
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "ErrorResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "enum": [
+                  "invalid_argument",
+                  "unauthorized",
+                  "not_found",
+                  "address_in_payload",
+                  "rate_limited",
+                  "forbidden",
+                  "internal"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "code"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "TriBool": {
+        "type": [
+          "boolean",
+          "null"
+        ]
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "email",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/check": {
+      "post": {
+        "operationId": "checkAddress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthenticated"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ]
+}

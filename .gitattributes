@@ -1,0 +1,4 @@
+# Generated code and pinned specs: collapsed in diffs, and LF on every platform
+# so the committed bytes are what `make check-generated` compares.
+/internal/api/*/*.gen.go linguist-generated=true text eol=lf
+/internal/api/specs/*.json linguist-generated=true text eol=lf

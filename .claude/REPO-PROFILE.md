@@ -30,6 +30,7 @@ C1 is not an epic: its plan is `docs/C1.md`. Other work comes from GitHub issues
   go vet ./...
   golangci-lint run
   go test -race ./...
+  make check-generated
   ```
 - **needs running**: nothing. `GOWORK=off`, which devenv sets.
 - **Required CI check**: `CI OK`
