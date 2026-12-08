@@ -17,8 +17,8 @@ Plan: [EPIC-02](epics/EPIC-02-sign-in.md).
 | Task | Title | Status |
 |---|---|---|
 | T1 | API client and `whoami` | ✅ done (PR #5) |
-| T2 | Stored key and `logout` | ⬜ next |
-| T3 | `login` | ⬜ |
+| T2 | Stored key and `logout` | ✅ done (PR #6) |
+| T3 | `login` | ⬜ next |
 
 ### EPIC-03 — Commands
 

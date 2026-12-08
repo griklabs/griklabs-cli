@@ -234,3 +234,47 @@ func TestTransportErrorCleaned(t *testing.T) {
 type errTransport struct{ err error }
 
 func (e errTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, e.err }
+
+func TestRevokeSelf(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"200 with body", 200, `{"ok":true}`},
+		{"200 not JSON", 200, `not json`},
+		{"204", 204, ``},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var got *http.Request
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got = r
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+			if err := newClient(srv).RevokeSelf(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if got.Method != "POST" || got.URL.Path != "/v1/keys/self/revoke" || !strings.HasPrefix(got.Host, "id.") {
+				t.Errorf("request = %s %s %s", got.Method, got.Host, got.URL.Path)
+			}
+			if got.Header.Get("Authorization") != "Bearer "+testKey {
+				t.Error("missing key")
+			}
+		})
+	}
+}
+
+func TestRevokeSelfError(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(401)
+		_, _ = w.Write([]byte(`{"error":{"code":"unauthorized","message":"no"}}`))
+	}))
+	defer srv.Close()
+	err := newClient(srv).RevokeSelf(context.Background())
+	var ae *Error
+	if !errors.As(err, &ae) || ae.Status != 401 {
+		t.Errorf("err = %v, want *Error 401", err)
+	}
+}

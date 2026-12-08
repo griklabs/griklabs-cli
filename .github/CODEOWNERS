@@ -5,3 +5,5 @@
 /scripts/** @igoryan
 /internal/api/** @igoryan
 /cmd/griklabs/client.go @igoryan
+/internal/keychain/** @igoryan
+/cmd/griklabs/logout.go @igoryan
