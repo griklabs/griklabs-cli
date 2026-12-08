@@ -10,7 +10,8 @@
     git
     golangci-lint
     goreleaser
-    jq # scripts/check-dist.sh
+    jq # scripts/*.sh
+    shellcheck
     gh
   ];
 

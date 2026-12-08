@@ -64,7 +64,7 @@ jobs:
           cache-dependency-path: go.mod
 
       - name: Shellcheck
-        run: shellcheck scripts/*.sh
+        run: shellcheck install.sh scripts/*.sh
 
       # Same pins as release.yml.
       - name: GoReleaser snapshot
@@ -75,6 +75,9 @@ jobs:
 
       - name: Check the files
         run: scripts/check-dist.sh
+
+      - name: Test install.sh
+        run: scripts/test-install.sh
 
   # The check required to merge into `main`.
   # Renaming it blocks every merge.
