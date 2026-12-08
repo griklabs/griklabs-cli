@@ -1,0 +1,65 @@
+name: CI
+
+# No `paths-ignore`: a required check that never runs stays pending forever.
+on:
+  pull_request:
+  # Weekly sweep of main instead of a run per merge: catches
+  # conflicts between PRs merged back to back and refreshes the Go cache.
+  schedule:
+    - cron: "41 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOWORK: "off"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.mod # no go.sum until the first dependency
+
+      - name: go mod tidy -diff
+        run: go mod tidy -diff
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12.2
+
+      - name: Test
+        run: go test -race ./...
+
+  # The check required to merge into `main`.
+  # Renaming it blocks every merge.
+  ci-ok:
+    name: CI OK
+    needs: [verify]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: verify succeeded
+        env:
+          RESULT: ${{ needs.verify.result }}
+        run: |
+          echo "verify: $RESULT"
+          [ "$RESULT" = success ]

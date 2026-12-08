@@ -32,3 +32,24 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Claude Code personal settings
+settings.local.json
+
+# devenv / direnv local state (devenv.nix, devenv.yaml and devenv.lock are committed)
+.devenv/
+.devenv.flake.nix
+.direnv/
+devenv.local.nix
+
+# macOS
+.DS_Store
+
+# `go build ./...` output
+/griklabs
+
+# Generated agent guardrails, local only: never commit them to this public repo
+/.codex/
+/.claude/settings.json
+/.claude/settings.repo.json
+/.envrc
