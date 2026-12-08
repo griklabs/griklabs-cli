@@ -49,6 +49,9 @@ jobs:
       - name: Test
         run: go test -race ./...
 
+      - name: Generated code matches the pinned specs
+        run: make check-generated
+
   # The release build, publishing nothing.
   snapshot:
     runs-on: ubuntu-latest
