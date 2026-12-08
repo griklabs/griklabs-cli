@@ -80,7 +80,7 @@ func TestWhoami(t *testing.T) {
 			}
 			var reqs []*http.Request
 			var out bytes.Buffer
-			a := &app{out: &out, getenv: env(tt.env), http: stub(tt.status, tt.body, &reqs)}
+			a := &app{out: &out, getenv: env(tt.env), http: stub(tt.status, tt.body, &reqs), keys: newFakeKeys()}
 			err := a.run(append([]string{"whoami"}, tt.args...))
 
 			if tt.wantErr == "" && err != nil {
@@ -122,7 +122,7 @@ func TestWhoami(t *testing.T) {
 
 func TestUserAgentDevel(t *testing.T) {
 	var reqs []*http.Request
-	a := &app{out: io.Discard, getenv: env(map[string]string{"GRIKLABS_API_KEY": testKey}), http: stub(200, okBody, &reqs)}
+	a := &app{out: io.Discard, getenv: env(map[string]string{"GRIKLABS_API_KEY": testKey}), http: stub(200, okBody, &reqs), keys: newFakeKeys()}
 	if err := a.run([]string{"whoami"}); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestUserAgentDevel(t *testing.T) {
 func TestWhoamiHelp(t *testing.T) {
 	for _, flag := range []string{"-h", "--help"} {
 		var out bytes.Buffer
-		a := &app{out: &out, getenv: env(map[string]string{"GRIKLABS_DOMAIN": "secret.test"})}
+		a := &app{out: &out, getenv: env(map[string]string{"GRIKLABS_DOMAIN": "secret.test"}), keys: newFakeKeys()}
 		if err := a.run([]string{"whoami", flag}); err != nil {
 			t.Fatalf("%s: %v", flag, err)
 		}
@@ -145,6 +145,12 @@ func TestWhoamiHelp(t *testing.T) {
 		if strings.Contains(out.String(), "secret.test") {
 			t.Errorf("%s: help echoes GRIKLABS_DOMAIN", flag)
 		}
+	}
+}
+
+func TestHelpListsLogout(t *testing.T) {
+	if !strings.Contains(usage, "  logout    ") {
+		t.Error("usage does not list logout")
 	}
 }
 

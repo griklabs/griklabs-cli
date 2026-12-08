@@ -22,7 +22,7 @@ func TestRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var out bytes.Buffer
-			a := &app{out: &out, getenv: func(string) string { return "" }}
+			a := &app{out: &out, getenv: func(string) string { return "" }, keys: newFakeKeys()}
 			err := a.run(tt.args)
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)

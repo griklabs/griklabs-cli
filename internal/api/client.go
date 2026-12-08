@@ -76,7 +76,7 @@ func (c *Client) clean(s string) string {
 }
 
 // Do sends the request to https://<service>.<Domain><path> and decodes a 2xx
-// JSON reply into out. Errors never contain the key or raw response body.
+// JSON reply into out, or ignores its body when out is nil. Errors never contain the key or raw response body.
 func (c *Client) Do(ctx context.Context, method, service, path string, out any) error {
 	domain, err := ParseDomain(c.Domain)
 	if err != nil {
@@ -127,7 +127,7 @@ func (c *Client) Do(ctx context.Context, method, service, path string, out any) 
 		}
 		return &Error{Status: resp.StatusCode, Code: c.clean(e.Error.Code), Message: c.clean(e.Error.Message)}
 	}
-	if json.Unmarshal(body, out) != nil {
+	if out != nil && json.Unmarshal(body, out) != nil {
 		return c.unexpected(host)
 	}
 	return nil
@@ -166,4 +166,9 @@ func (c *Client) Whoami(ctx context.Context) (*Whoami, error) {
 		return nil, c.unexpected("id." + d)
 	}
 	return &w, nil
+}
+
+// RevokeSelf revokes the key the client holds.
+func (c *Client) RevokeSelf(ctx context.Context) error {
+	return c.Do(ctx, http.MethodPost, "id", "/v1/keys/self/revoke", nil)
 }

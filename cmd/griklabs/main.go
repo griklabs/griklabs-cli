@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"os"
 	"runtime/debug"
+
+	"github.com/griklabs/griklabs-cli/internal/keychain"
 )
 
 const usage = `Usage: griklabs <command>
@@ -15,6 +17,7 @@ Commands:
   help      show this help
   version   print the version
   whoami    show the account the API key belongs to
+  logout    revoke the stored API key and delete it
 `
 
 // app holds what commands need from the outside, so tests can replace it.
@@ -22,6 +25,14 @@ type app struct {
 	out    io.Writer
 	getenv func(string) string
 	http   *http.Client // nil means api.NewHTTPClient()
+	keys   keyStore
+}
+
+// keyStore is the stored API key, one per domain.
+type keyStore interface {
+	Get(domain string) (string, error)
+	Set(domain, key string) error
+	Delete(domain string) error
 }
 
 // command is one entry of a command list. A group of subcommands has its own
@@ -32,7 +43,7 @@ type command struct {
 }
 
 func main() {
-	a := &app{out: os.Stdout, getenv: os.Getenv}
+	a := &app{out: os.Stdout, getenv: os.Getenv, keys: keychain.Store{}}
 	if err := a.run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "griklabs:", err)
 		os.Exit(1)
@@ -51,7 +62,7 @@ func (a *app) run(args []string) error {
 	cmds := []command{
 		{"help", help}, {"-h", help}, {"--help", help},
 		{"version", ver}, {"--version", ver},
-		{"whoami", a.whoami},
+		{"whoami", a.whoami}, {"logout", a.logout},
 	}
 	if len(args) == 0 {
 		args = []string{"help"}
