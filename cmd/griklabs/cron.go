@@ -216,11 +216,10 @@ func newJob(p *parsed, name, url, expr, every, tz, method, body string, headers 
 	if p.given["cron"] {
 		n.CronExpr = &expr
 	} else {
-		d, err := time.ParseDuration(every)
-		if err != nil || d <= 0 || d%time.Second != 0 || d/time.Second > 1<<31-1 {
-			return api.NewJob{}, usageErr(errors.New("invalid --every: want a duration in whole seconds, such as 5m"))
+		secs, err := parseEvery(every)
+		if err != nil {
+			return api.NewJob{}, err
 		}
-		secs := int32(d / time.Second)
 		n.IntervalSeconds = &secs
 	}
 	if p.given["timezone"] {
@@ -232,17 +231,37 @@ func newJob(p *parsed, name, url, expr, every, tz, method, body string, headers 
 	if p.given["body"] {
 		n.Body = &body
 	}
-	for _, h := range headers {
+	h, err := parseHeaders(headers)
+	if err != nil {
+		return api.NewJob{}, err
+	}
+	n.Headers = h
+	return n, nil
+}
+
+// parseEvery reads --every as whole seconds.
+func parseEvery(s string) (int32, error) {
+	d, err := time.ParseDuration(s)
+	if err != nil || d <= 0 || d%time.Second != 0 || d/time.Second > 1<<31-1 {
+		return 0, usageErr(errors.New("invalid --every: want a duration in whole seconds, such as 5m"))
+	}
+	return int32(d / time.Second), nil
+}
+
+// parseHeaders reads the --header values; nil when there are none.
+func parseHeaders(values []string) (map[string]string, error) {
+	var m map[string]string
+	for _, h := range values {
 		k, v, ok := parseHeader(h)
 		if !ok {
-			return api.NewJob{}, usageErr(errors.New("invalid --header: want 'Name: value'"))
+			return nil, usageErr(errors.New("invalid --header: want 'Name: value'"))
 		}
-		if n.Headers == nil {
-			n.Headers = map[string]string{}
+		if m == nil {
+			m = map[string]string{}
 		}
-		n.Headers[k] = v
+		m[k] = v
 	}
-	return n, nil
+	return m, nil
 }
 
 // parseHeader splits 'Name: value'. The name must be a token and the value

@@ -22,11 +22,13 @@ Commands:
   keys      list the account's API keys (keys list)
   limits    show the account's usage limits
   cron      manage cron jobs and see their runs (cron jobs, cron runs)
+  uptime    manage uptime monitors and see their status (uptime monitors, uptime status)
 
-Options of keys list, limits and the cron commands:
+Options of keys list, limits, cron and uptime:
   --domain host            service domain (default: GRIKLABS_DOMAIN, or griklabs.com)
   --output table|json      output format (default table); JSON goes to stdout
-  --limit n                stop a cron list after n items (default: all)
+  --limit n                stop a list after n items (default: all)
+  --window w               period of uptime status, such as 24h (default: the API's)
 
 Messages and errors go to stderr.
 
@@ -94,7 +96,7 @@ func (a *app) run(args []string) error {
 		{"help", help}, {"-h", help}, {"--help", help},
 		{"version", ver}, {"--version", ver},
 		{"login", a.login}, {"whoami", a.whoami}, {"logout", a.logout},
-		{"keys", a.keysGroup}, {"limits", a.limits}, {"cron", a.cronGroup},
+		{"keys", a.keysGroup}, {"limits", a.limits}, {"cron", a.cronGroup}, {"uptime", a.uptimeGroup},
 	}
 	if len(args) == 0 {
 		args = []string{"help"}

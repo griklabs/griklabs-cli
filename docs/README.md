@@ -29,8 +29,8 @@ Plan: [EPIC-03](epics/EPIC-03-commands.md).
 | T1 | Generated API clients | ✅ done (PR #8) |
 | T2 | Output, exit codes, `keys list` and `limits` | ✅ done (PR #9) |
 | T3 | `cron` | ✅ done (PR #10) |
-| T4 | `uptime` | ⬜ next |
-| T5 | `email check` | ⬜ |
+| T4 | `uptime` | ✅ done (PR #11) |
+| T5 | `email check` | ⬜ next |
 
 ### EPIC-04 — Local MCP server
 

@@ -49,6 +49,16 @@ griklabs cron jobs pause <job-id>
 griklabs cron jobs resume <job-id>
 griklabs cron runs list <job-id> [--limit n]
 griklabs cron runs get <run-id>
+
+griklabs uptime monitors list [--limit n]
+griklabs uptime monitors get <monitor-id>
+griklabs uptime monitors create --name <name> --url <url> [--type <type>]
+                                [--every <duration>] [--method <method>]
+                                [--header 'Name: value']... [--keyword <text>]
+                                [--expected-status <code>]
+griklabs uptime monitors pause <monitor-id>
+griklabs uptime monitors resume <monitor-id>
+griklabs uptime status [--window <window>] [--limit n]
 ```
 
 `--output table` (the default) prints a table; `--output json` prints JSON on
@@ -62,6 +72,14 @@ is not sent, so the API's default applies. Lists fetch every page, or stop at
 failed run is still a successful command. A job's headers and body are never
 printed, in either format. IDs must be UUIDs. In JSON, lists are `{"jobs": [...]}`
 and `{"runs": [...]}`; the other commands print one object.
+
+The `uptime` commands follow the same rules: options before or after the ID, options you do not
+give are not sent, `--every` and `--header` as for `cron`, and a monitor's headers are never
+printed. `uptime status` shows each monitor's state and uptime over `--window`, and exits 0 even
+when a monitor is down. If your plan keeps less history than the window, the API shortens it: the
+table says so on stderr, and JSON has `window`, `requested_window` and `retention_clamped`. In JSON,
+`monitors list` is `{"monitors": [...]}`; the other monitor commands print one object, with
+`"status": null` after create, pause and resume.
 
 ### Exit codes
 
