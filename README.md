@@ -61,6 +61,14 @@ griklabs uptime monitors resume <monitor-id>
 griklabs uptime status [--window <window>] [--limit n]
 
 griklabs email check <address>
+
+griklabs relay send --from <address> --to <address>... [--cc <address>]...
+                    [--bcc <address>]... [--reply-to <address>] [--subject <text>]
+                    [--text <text>] [--html <html>] [--mode live|test]
+                    [--idempotency-key <key>]
+griklabs relay messages list [--limit n]
+griklabs relay messages get <message-id>
+griklabs relay domains list
 ```
 
 `--output table` (the default) prints a table; `--output json` prints JSON on
@@ -91,6 +99,20 @@ could not tell shows as `unknown` (JSON: `null`), never as `no`; missing text sh
 the command prints one object with the API's field names, all always present, including
 `canonical_hash` and `data_version`, which the table leaves out. API errors exit 4 (an invalid
 key: 3) with the API's code.
+
+`relay send` sends real email: it is live unless you pass `--mode test`, which sends to the
+sandbox, so nothing is delivered and the message is not in `relay messages list`. `--mode` must be
+`live` or `test`; anything else, an empty value included, exits 2, so an unset CI variable never
+becomes a live send. Give `--from`, at least one `--to` and a non-empty `--text` or `--html`;
+`--to`, `--cc` and `--bcc` repeat, and each value is one address (it is not split on commas). The
+CLI sends one request and never retries: after a timeout the message may have been accepted, so
+pass `--idempotency-key` (1 to 255 visible ASCII characters) to make a rerun safe. The reply names
+the message ID and the mode; a refused send exits 4 with the API's code, such as
+`from_domain_not_verified`. `relay messages list` and `get` show live messages: `get` lists each
+delivery with its last response and exits 0 even when a delivery failed; the timeline of each
+delivery is in JSON only. A message's body, source and headers are never printed, in either
+format. In JSON, `messages list` is `{"messages": [...]}` and `domains list` is
+`{"domains": [...]}`; every field is always present, `null` when absent, and times are UTC.
 
 ### Exit codes
 

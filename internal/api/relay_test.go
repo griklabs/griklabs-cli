@@ -1,0 +1,129 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestRelayRefusesBadInput(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("sent a request") }))
+	defer srv.Close()
+	c := newClient(srv)
+	ctx := context.Background()
+	_, e1 := c.RelayMessage(ctx, testKey)
+	_, e2 := c.RelayMessage(ctx, "..")
+	for _, err := range []error{e1, e2} {
+		if !errors.Is(err, ErrInvalidID) || strings.Contains(err.Error(), testKey) {
+			t.Errorf("err = %v", err)
+		}
+	}
+	for _, mode := range []string{"", "Live", "TEST", "live ", testKey} {
+		_, err := c.SendRelayMessage(ctx, NewRelayMessage{From: "a@example.com", To: []string{"b@example.com"}, Mode: mode})
+		if !errors.Is(err, ErrInvalidMode) || strings.Contains(err.Error(), testKey) {
+			t.Errorf("mode %q: err = %v", mode, err)
+		}
+	}
+}
+
+func TestSendRelayMessageBody(t *testing.T) {
+	var method, host, path, key, body string
+	var keys int
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, host, path = r.Method, r.Host, r.URL.Path
+		key, keys = r.Header.Get("Idempotency-Key"), len(r.Header.Values("Idempotency-Key"))
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"id":"` + testID + `"}`))
+	}))
+	defer srv.Close()
+	c := newClient(srv)
+	s, err := c.SendRelayMessage(context.Background(), NewRelayMessage{From: "a@example.com", To: []string{"b@example.com"}, Mode: RelayTest})
+	if err != nil || s.ID != testID || s.Mode != "test" || method != "POST" || path != "/v1/messages" || !strings.HasPrefix(host, "relay.") || keys != 0 {
+		t.Fatalf("sent %+v, err %v, %s %s %s, %d keys", s, err, method, host, path, keys)
+	}
+	if body != `{"from":"a@example.com","mode":"test","to":["b@example.com"]}` {
+		t.Errorf("body = %s", body)
+	}
+	k, sub, txt, html, rt := "k-1", "S", "t", "<p>", "r@example.com"
+	_, err = c.SendRelayMessage(context.Background(), NewRelayMessage{From: "a@example.com", To: []string{"b@example.com", "c@example.com"},
+		Cc: []string{"d@example.com"}, Bcc: []string{}, ReplyTo: &rt, Subject: &sub, Text: &txt, HTML: &html, Mode: RelayLive, IdempotencyKey: &k})
+	var got map[string]any
+	if err != nil || json.Unmarshal([]byte(body), &got) != nil || key != "k-1" || keys != 1 {
+		t.Fatalf("err %v, body %s, key %q", err, body, key)
+	}
+	want := map[string]any{"from": "a@example.com", "to": []any{"b@example.com", "c@example.com"}, "cc": []any{"d@example.com"},
+		"reply_to": rt, "subject": "S", "text": "t", "html": "<p>", "mode": "live"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("body = %s", body)
+	}
+}
+
+func TestSendRelayMessageBadID(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"id":"x"}`)) }))
+	defer srv.Close()
+	_, err := newClient(srv).SendRelayMessage(context.Background(), NewRelayMessage{From: "a", To: []string{"b"}, Mode: RelayLive})
+	var re *ReplyError
+	if !errors.As(err, &re) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestRelayMessageDropsBody(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"` + testID + `","from":"a\u001b@example.com","subject":"s\n` + testKey + `","status":"queued","size_bytes":3,` +
+			`"headers":{"X":"secret"},"raw_mime":"c2VjcmV0","body_retained":true,"created_at":"2026-01-02T03:00:00+01:00","deliveries":null}`))
+	}))
+	defer srv.Close()
+	m, err := newClient(srv).RelayMessage(context.Background(), testID)
+	if err != nil || m.From != "a@example.com" || m.Subject != "s[redacted]" || m.Deliveries == nil || len(m.Deliveries) != 0 || m.CreatedAt.Hour() != 2 || m.CreatedAt.Location().String() != "UTC" {
+		t.Fatalf("message %+v, err %v", m, err)
+	}
+	b, _ := json.Marshal(m)
+	for _, s := range []string{"secret", "headers", "raw_mime", "body", "c2VjcmV0"} {
+		if strings.Contains(string(b), s) {
+			t.Errorf("json shows %q: %s", s, b)
+		}
+	}
+}
+
+func TestRelayListsNeverNull(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "domains") {
+			_, _ = w.Write([]byte(`{"domains":[]}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"messages":[]}`))
+	}))
+	defer srv.Close()
+	c := newClient(srv)
+	ms, e1 := c.RelayMessages(context.Background(), 0)
+	ds, e2 := c.RelayDomains(context.Background())
+	if e1 != nil || e2 != nil || ms == nil || ds == nil {
+		t.Errorf("%v %v, err %v %v", ms, ds, e1, e2)
+	}
+}
+
+func TestRelayMessagesPaging(t *testing.T) {
+	var queries []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.RawQuery)
+		next := "null"
+		if r.URL.Query().Get("cursor") == "" {
+			next = `"c1"`
+		}
+		_, _ = w.Write([]byte(`{"messages":[{"id":"` + testID + `","created_at":"2026-01-02T00:00:00Z"}],"next_cursor":` + next + `}`))
+	}))
+	defer srv.Close()
+	ms, err := newClient(srv).RelayMessages(context.Background(), 0)
+	if err != nil || len(ms) != 2 || strings.Join(queries, "|") != "limit=100|limit=100&cursor=c1" {
+		t.Errorf("messages %d, err %v, queries %q", len(ms), err, queries)
+	}
+}

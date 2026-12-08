@@ -47,5 +47,5 @@ Plan: [EPIC-05](epics/EPIC-05-relay.md).
 
 | Task | Title | Status |
 |---|---|---|
-| T1 | `relay` commands | ⬜ next |
-| T2 | `relay` MCP tools | ⬜ |
+| T1 | `relay` commands | ✅ done (PR #15) |
+| T2 | `relay` MCP tools | ⬜ next |

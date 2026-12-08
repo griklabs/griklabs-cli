@@ -1,0 +1,269 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"strconv"
+	"strings"
+
+	"github.com/griklabs/griklabs-cli/internal/api"
+)
+
+const relayUsage = `Usage: griklabs relay <subcommand>
+
+Subcommands:
+  send       send an email
+  messages   list the sent messages and show one
+  domains    list the sending domains
+`
+
+const relayMessagesUsage = `Usage: griklabs relay messages <subcommand>
+
+Subcommands:
+  list   list the sent messages
+  get    show one message with its deliveries
+`
+
+const relayDomainsUsage = `Usage: griklabs relay domains <subcommand>
+
+Subcommands:
+  list   list the sending domains
+`
+
+const sendHelp = `  --from string
+    	sender address (required)
+  --to string
+    	recipient address (required); may be repeated
+  --cc string
+    	copy address; may be repeated
+  --bcc string
+    	blind copy address; may be repeated
+  --reply-to string
+    	reply-to address
+  --subject string
+    	subject line
+  --text string
+    	plain-text body; give this, --html or both
+  --html string
+    	HTML body; give this, --text or both
+  --mode string
+    	live or test (default live); test goes to the sandbox and is not delivered
+  --idempotency-key string
+    	1 to 255 visible ASCII characters; makes a rerun after a timeout safe
+`
+
+// relayGroup is the "relay" command group.
+func (a *app) relayGroup(args []string) error {
+	return a.group("relay", relayUsage, []command{
+		{"send", a.relaySend}, {"messages", a.relayMessagesGroup}, {"domains", a.relayDomainsGroup},
+	}, args)
+}
+
+func (a *app) relayMessagesGroup(args []string) error {
+	return a.group("relay messages", relayMessagesUsage, []command{{"list", a.relayMessagesList}, {"get", a.relayMessagesGet}}, args)
+}
+
+func (a *app) relayDomainsGroup(args []string) error {
+	return a.group("relay domains", relayDomainsUsage, []command{{"list", a.relayDomainsList}}, args)
+}
+
+func (a *app) relaySend(args []string) error {
+	var from, replyTo, subject, text, html, mode, key string
+	var to, cc, bcc stringList
+	p, err := a.parseCmd(cmdSpec{
+		name: "relay send", output: true, options: sendHelp,
+		usage: " --from <address> --to <address>... [--cc <address>]... [--bcc <address>]...\n" +
+			"  [--reply-to <address>] [--subject <text>] [--text <text>] [--html <html>]\n" +
+			"  [--mode live|test] [--idempotency-key <key>]",
+		flags: func(fs *flag.FlagSet) {
+			fs.StringVar(&from, "from", "", "")
+			fs.Var(&to, "to", "")
+			fs.Var(&cc, "cc", "")
+			fs.Var(&bcc, "bcc", "")
+			fs.StringVar(&replyTo, "reply-to", "", "")
+			fs.StringVar(&subject, "subject", "", "")
+			fs.StringVar(&text, "text", "", "")
+			fs.StringVar(&html, "html", "", "")
+			fs.StringVar(&mode, "mode", api.RelayLive, "")
+			fs.StringVar(&key, "idempotency-key", "", "")
+		},
+	}, args)
+	if err != nil || p.handled {
+		return err
+	}
+	n, err := newRelayMessage(p, from, replyTo, subject, text, html, mode, key, to, cc, bcc)
+	if err != nil {
+		return err
+	}
+	c, err := a.newClient(p.domain)
+	if err != nil {
+		return err
+	}
+	r, err := c.SendRelayMessage(context.Background(), n)
+	if err != nil {
+		return err
+	}
+	if p.format == formatJSON {
+		return writeJSON(a.out, r)
+	}
+	return writeFields(a.out, "", [][2]string{{"ID", r.ID}, {"Mode", r.Mode}})
+}
+
+// newRelayMessage checks the options of relay send. Options not given stay
+// unset, so they are not sent. No error echoes a value.
+func newRelayMessage(p *parsed, from, replyTo, subject, text, html, mode, key string, to, cc, bcc []string) (api.NewRelayMessage, error) {
+	if strings.TrimSpace(from) == "" {
+		return api.NewRelayMessage{}, usageErr(errors.New("--from is required"))
+	}
+	if len(to) == 0 {
+		return api.NewRelayMessage{}, usageErr(errors.New("give at least one --to"))
+	}
+	for _, list := range [][]string{to, cc, bcc} {
+		for _, addr := range list {
+			if strings.TrimSpace(addr) == "" {
+				return api.NewRelayMessage{}, usageErr(errors.New("an address must not be empty"))
+			}
+		}
+	}
+	if p.given["reply-to"] && strings.TrimSpace(replyTo) == "" {
+		return api.NewRelayMessage{}, usageErr(errors.New("an address must not be empty"))
+	}
+	if text == "" && html == "" {
+		return api.NewRelayMessage{}, usageErr(errors.New("give a non-empty --text or --html"))
+	}
+	if mode != api.RelayLive && mode != api.RelayTest {
+		return api.NewRelayMessage{}, usageErr(errors.New("invalid --mode: want live or test"))
+	}
+	if p.given["idempotency-key"] && (key == "" || len(key) > 255 || !visibleASCII(key)) {
+		return api.NewRelayMessage{}, usageErr(errors.New("invalid --idempotency-key: want 1 to 255 visible ASCII characters"))
+	}
+	n := api.NewRelayMessage{From: from, To: to, Cc: cc, Bcc: bcc, Mode: mode}
+	if p.given["reply-to"] {
+		n.ReplyTo = &replyTo
+	}
+	if p.given["subject"] {
+		n.Subject = &subject
+	}
+	if text != "" {
+		n.Text = &text
+	}
+	if html != "" {
+		n.HTML = &html
+	}
+	if p.given["idempotency-key"] {
+		n.IdempotencyKey = &key
+	}
+	return n, nil
+}
+
+func (a *app) relayMessagesList(args []string) error {
+	var limit string
+	p, err := a.parseCmd(cmdSpec{name: "relay messages list", output: true, usage: " [--limit n]", options: limitHelp,
+		flags: func(fs *flag.FlagSet) { fs.StringVar(&limit, "limit", "", "") }}, args)
+	if err != nil || p.handled {
+		return err
+	}
+	n, err := parseLimit(p, limit)
+	if err != nil {
+		return err
+	}
+	c, err := a.newClient(p.domain)
+	if err != nil {
+		return err
+	}
+	msgs, err := c.RelayMessages(context.Background(), n)
+	if err != nil {
+		return err
+	}
+	if p.format == formatJSON {
+		return writeJSON(a.out, struct {
+			Messages []api.RelayMessage `json:"messages"`
+		}{msgs})
+	}
+	rows := make([][]string, 0, len(msgs))
+	for _, m := range msgs {
+		rows = append(rows, []string{m.ID, m.From, oneLine(m.Subject), m.Status, strconv.Itoa(m.RecipientCount), stamp(&m.CreatedAt)})
+	}
+	return writeTable(a.out, []string{"ID", "FROM", "SUBJECT", "STATUS", "RECIPIENTS", "CREATED"}, rows)
+}
+
+func (a *app) relayMessagesGet(args []string) error {
+	p, err := a.parseCmd(cmdSpec{name: "relay messages get", output: true, arg: "message-id"}, args)
+	if err != nil || p.handled {
+		return err
+	}
+	if err := checkID(p, "message"); err != nil {
+		return err
+	}
+	c, err := a.newClient(p.domain)
+	if err != nil {
+		return err
+	}
+	m, err := c.RelayMessage(context.Background(), p.arg)
+	if err != nil {
+		return err
+	}
+	if p.format == formatJSON {
+		return writeJSON(a.out, m)
+	}
+	return a.printRelayMessage(m)
+}
+
+func (a *app) printRelayMessage(m *api.RelayMessageDetail) error {
+	err := writeFields(a.out, "", [][2]string{
+		{"ID", m.ID},
+		{"From", m.From},
+		{"Reply to", dash(m.ReplyTo)},
+		{"Subject", oneLine(m.Subject)},
+		{"Status", m.Status},
+		{"Size", strconv.FormatInt(m.SizeBytes, 10) + " bytes"},
+		{"Created", stamp(&m.CreatedAt)},
+		{"Completed", stamp(m.CompletedAt)},
+	})
+	if err != nil {
+		return err
+	}
+	for i, d := range m.Deliveries {
+		if _, err := a.out.Write([]byte("\nDelivery " + strconv.Itoa(i+1) + ":\n")); err != nil {
+			return err
+		}
+		err := writeFields(a.out, "  ", [][2]string{
+			{"Recipient", d.Recipient},
+			{"Kind", d.Kind},
+			{"Status", d.Status},
+			{"Attempts", strconv.Itoa(d.AttemptCount)},
+			{"Response", text(d.LastResponse)},
+			{"Next attempt", stamp(d.NextAttemptAt)},
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *app) relayDomainsList(args []string) error {
+	p, err := a.parseCmd(cmdSpec{name: "relay domains list", output: true}, args)
+	if err != nil || p.handled {
+		return err
+	}
+	c, err := a.newClient(p.domain)
+	if err != nil {
+		return err
+	}
+	ds, err := c.RelayDomains(context.Background())
+	if err != nil {
+		return err
+	}
+	if p.format == formatJSON {
+		return writeJSON(a.out, struct {
+			Domains []api.RelayDomain `json:"domains"`
+		}{ds})
+	}
+	rows := make([][]string, 0, len(ds))
+	for _, d := range ds {
+		rows = append(rows, []string{d.ID, d.Domain, d.Status, stamp(d.VerifiedAt)})
+	}
+	return writeTable(a.out, []string{"ID", "DOMAIN", "STATUS", "VERIFIED"}, rows)
+}
