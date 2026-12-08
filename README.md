@@ -92,6 +92,15 @@ the command prints one object with the API's field names, all always present, in
 `canonical_hash` and `data_version`, which the table leaves out. API errors exit 4 (an invalid
 key: 3) with the API's code.
 
+`griklabs mcp [--domain host]` runs a local MCP server on stdin and stdout, so an AI assistant can
+read your account with the key the CLI already has (stored, or `GRIKLABS_API_KEY`). It has seven
+read-only tools: `uptime_list_monitors`, `cron_list_jobs`, `cron_list_runs`, `cron_get_run`,
+`email_check`, `keys_list` and `limits_get`. The key is read on each call, so a `griklabs login`
+during a session takes effect at once. Without a key a tool returns an error that says to run it.
+Results are compact JSON; lists take an optional `limit` (1 to 100, default 20) and say `more`.
+URLs are shown without user info, query and fragment, and long text is cut. A call to
+`email_check` counts against your limits. The server exits 0 when the client closes stdin.
+
 ### Exit codes
 
 | Code | Meaning |

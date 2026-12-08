@@ -38,8 +38,8 @@ Plan: [EPIC-04](epics/EPIC-04-mcp.md).
 
 | Task | Title | Status |
 |---|---|---|
-| T1 | `griklabs mcp` with read tools | ⬜ next |
-| T2 | Tools that change things, and setup instructions | ⬜ |
+| T1 | `griklabs mcp` with read tools | ✅ done (PR #13) |
+| T2 | Tools that change things, and setup instructions | ⬜ next |
 
 ### EPIC-05 — Email Relay
 
