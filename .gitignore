@@ -53,3 +53,6 @@ devenv.local.nix
 /.claude/settings.json
 /.claude/settings.repo.json
 /.envrc
+
+# GoReleaser output
+/dist/

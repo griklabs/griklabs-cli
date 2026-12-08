@@ -1,0 +1,34 @@
+version: 2
+project_name: griklabs
+
+builds:
+  - main: ./cmd/griklabs
+    binary: griklabs
+    env: [CGO_ENABLED=0]
+    goos: [darwin, linux, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags: ["-s -w -X main.buildVersion=v{{ .Version }}"]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+# No version in the file names, so a download URL needs only the tag, or
+# `latest`. Renaming these breaks installers.
+archives:
+  - formats: [tar.gz]
+    name_template: "griklabs_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  use: github-native
+
+# A draft: release.yml publishes it once the files are checked and attested.
+release:
+  draft: true
+  replace_existing_draft: true
+  prerelease: auto

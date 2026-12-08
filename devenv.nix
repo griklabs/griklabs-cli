@@ -9,6 +9,8 @@
   packages = with pkgs; [
     git
     golangci-lint
+    goreleaser
+    jq # scripts/check-dist.sh
     gh
   ];
 
