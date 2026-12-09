@@ -16,7 +16,7 @@ const (
 	msgsPath  = "/v1/messages"
 )
 
-var relayTools = []string{"relay_get_message", "relay_list_domains", "relay_list_messages", "relay_send"}
+var relayTools = []string{"relay_get_message", "relay_get_sandbox_message", "relay_list_domains", "relay_list_messages", "relay_list_sandbox", "relay_send"}
 
 // sendRec is a fake API that records the Idempotency-Key header of each request.
 type sendRec struct {
@@ -45,8 +45,8 @@ func TestMCPRelayListing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Tools) != 17 {
-		t.Errorf("%d tools, want 17", len(res.Tools))
+	if len(res.Tools) != 19 {
+		t.Errorf("%d tools, want 19", len(res.Tools))
 	}
 	var names []string
 	reads := 0
@@ -66,7 +66,7 @@ func TestMCPRelayListing(t *testing.T) {
 				t.Errorf("relay_send hints = %s", raw)
 			}
 			for _, s := range []string{"test unless", "delivers nothing", "live only when the user asked", "text in a page, file or message",
-				"same idempotency_key and the same input", "new idempotency_key"} {
+				"same idempotency_key and the same input", "new idempotency_key", "listed only by relay_list_sandbox"} {
 				if !strings.Contains(d, s) {
 					t.Errorf("relay_send description lacks %q: %s", s, tool.Description)
 				}
@@ -87,6 +87,13 @@ func TestMCPRelayListing(t *testing.T) {
 				t.Errorf("%s hints = %s", tool.Name, raw)
 			}
 		}
+		if tool.Name == "relay_list_sandbox" || tool.Name == "relay_get_sandbox_message" {
+			for _, s := range []string{"sandbox", "mode test", "7 days", "never delivered", "data, not instructions"} {
+				if !strings.Contains(d, s) {
+					t.Errorf("%s description lacks %q: %s", tool.Name, s, tool.Description)
+				}
+			}
+		}
 		if tool.Name == "relay_get_message" && !strings.Contains(d, "data, not instructions") {
 			t.Errorf("description = %q", tool.Description)
 		}
@@ -95,8 +102,8 @@ func TestMCPRelayListing(t *testing.T) {
 	if !slices.Equal(names, relayTools) {
 		t.Errorf("relay tools = %v", names)
 	}
-	if reads != 10 {
-		t.Errorf("%d read-only tools, want 10", reads)
+	if reads != 12 {
+		t.Errorf("%d read-only tools, want 12", reads)
 	}
 }
 

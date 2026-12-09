@@ -17,19 +17,19 @@ import (
 
 // Defines values for DeliveryKind.
 const (
-	Bcc DeliveryKind = "bcc"
-	Cc  DeliveryKind = "cc"
-	To  DeliveryKind = "to"
+	DeliveryKindBcc DeliveryKind = "bcc"
+	DeliveryKindCc  DeliveryKind = "cc"
+	DeliveryKindTo  DeliveryKind = "to"
 )
 
 // Valid indicates whether the value is a known member of the DeliveryKind enum.
 func (e DeliveryKind) Valid() bool {
 	switch e {
-	case Bcc:
+	case DeliveryKindBcc:
 		return true
-	case Cc:
+	case DeliveryKindCc:
 		return true
-	case To:
+	case DeliveryKindTo:
 		return true
 	default:
 		return false
@@ -149,12 +149,12 @@ const (
 	ErrorResponseErrorCodeHeaderNotAllowed           ErrorResponseErrorCode = "header_not_allowed"
 	ErrorResponseErrorCodeInternal                   ErrorResponseErrorCode = "internal"
 	ErrorResponseErrorCodeInvalidAddress             ErrorResponseErrorCode = "invalid_address"
+	ErrorResponseErrorCodeInvalidArgument            ErrorResponseErrorCode = "invalid_argument"
 	ErrorResponseErrorCodeInvalidAttachment          ErrorResponseErrorCode = "invalid_attachment"
 	ErrorResponseErrorCodeInvalidDomain              ErrorResponseErrorCode = "invalid_domain"
 	ErrorResponseErrorCodeInvalidHeader              ErrorResponseErrorCode = "invalid_header"
 	ErrorResponseErrorCodeInvalidIdempotencyKey      ErrorResponseErrorCode = "invalid_idempotency_key"
 	ErrorResponseErrorCodeInvalidName                ErrorResponseErrorCode = "invalid_name"
-	ErrorResponseErrorCodeInvalidRequest             ErrorResponseErrorCode = "invalid_request"
 	ErrorResponseErrorCodeMessageNotFound            ErrorResponseErrorCode = "message_not_found"
 	ErrorResponseErrorCodeMessageTooLarge            ErrorResponseErrorCode = "message_too_large"
 	ErrorResponseErrorCodeMessagesUnavailable        ErrorResponseErrorCode = "messages_unavailable"
@@ -208,6 +208,8 @@ func (e ErrorResponseErrorCode) Valid() bool {
 		return true
 	case ErrorResponseErrorCodeInvalidAddress:
 		return true
+	case ErrorResponseErrorCodeInvalidArgument:
+		return true
 	case ErrorResponseErrorCodeInvalidAttachment:
 		return true
 	case ErrorResponseErrorCodeInvalidDomain:
@@ -217,8 +219,6 @@ func (e ErrorResponseErrorCode) Valid() bool {
 	case ErrorResponseErrorCodeInvalidIdempotencyKey:
 		return true
 	case ErrorResponseErrorCodeInvalidName:
-		return true
-	case ErrorResponseErrorCodeInvalidRequest:
 		return true
 	case ErrorResponseErrorCodeMessageNotFound:
 		return true
@@ -285,6 +285,27 @@ func (e MessageStatus) Valid() bool {
 	case MessageStatusQueued:
 		return true
 	case MessageStatusSuppressed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SandboxRecipientKind.
+const (
+	SandboxRecipientKindBcc SandboxRecipientKind = "bcc"
+	SandboxRecipientKindCc  SandboxRecipientKind = "cc"
+	SandboxRecipientKindTo  SandboxRecipientKind = "to"
+)
+
+// Valid indicates whether the value is a known member of the SandboxRecipientKind enum.
+func (e SandboxRecipientKind) Valid() bool {
+	switch e {
+	case SandboxRecipientKindBcc:
+		return true
+	case SandboxRecipientKindCc:
+		return true
+	case SandboxRecipientKindTo:
 		return true
 	default:
 		return false
@@ -421,6 +442,64 @@ type MessageSummary struct {
 	Subject        string        `json:"subject"`
 }
 
+// SandboxAttachment defines model for SandboxAttachment.
+type SandboxAttachment struct {
+	ContentId   string `json:"content_id"`
+	ContentType string `json:"content_type"`
+	Disposition string `json:"disposition"`
+	Filename    string `json:"filename"`
+	SizeBytes   int64  `json:"size_bytes"`
+}
+
+// SandboxHeader defines model for SandboxHeader.
+type SandboxHeader struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// SandboxMessageDetail defines model for SandboxMessageDetail.
+type SandboxMessageDetail struct {
+	Attachments    []SandboxAttachment `json:"attachments"`
+	CreatedAt      time.Time           `json:"created_at"`
+	From           string              `json:"from"`
+	Headers        []SandboxHeader     `json:"headers"`
+	Html           *string             `json:"html"`
+	Id             string              `json:"id"`
+	Parsed         bool                `json:"parsed"`
+	RawMime        []byte              `json:"raw_mime"`
+	RecipientCount int                 `json:"recipient_count"`
+	Recipients     []SandboxRecipient  `json:"recipients"`
+	SizeBytes      int64               `json:"size_bytes"`
+	Subject        string              `json:"subject"`
+	Text           *string             `json:"text"`
+}
+
+// SandboxMessageList defines model for SandboxMessageList.
+type SandboxMessageList struct {
+	Messages   []SandboxMessageSummary `json:"messages"`
+	NextCursor *string                 `json:"next_cursor,omitempty"`
+}
+
+// SandboxMessageSummary defines model for SandboxMessageSummary.
+type SandboxMessageSummary struct {
+	CreatedAt      time.Time          `json:"created_at"`
+	From           string             `json:"from"`
+	Id             string             `json:"id"`
+	RecipientCount int                `json:"recipient_count"`
+	Recipients     []SandboxRecipient `json:"recipients"`
+	SizeBytes      int64              `json:"size_bytes"`
+	Subject        string             `json:"subject"`
+}
+
+// SandboxRecipient defines model for SandboxRecipient.
+type SandboxRecipient struct {
+	Address string               `json:"address"`
+	Kind    SandboxRecipientKind `json:"kind"`
+}
+
+// SandboxRecipientKind defines model for SandboxRecipient.Kind.
+type SandboxRecipientKind string
+
 // SendMessageRequest defines model for SendMessageRequest.
 type SendMessageRequest struct {
 	Attachments *[]Attachment           `json:"attachments,omitempty"`
@@ -468,6 +547,12 @@ type ListMessagesParams struct {
 // SendMessageParams defines parameters for SendMessage.
 type SendMessageParams struct {
 	IdempotencyKey *string `json:"Idempotency-Key,omitempty"`
+}
+
+// ListSandboxMessagesParams defines parameters for ListSandboxMessages.
+type ListSandboxMessagesParams struct {
+	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // SendMessageJSONRequestBody defines body for SendMessage for application/json ContentType.
@@ -563,6 +648,12 @@ type ClientInterface interface {
 
 	// GetMessage performs a GET /v1/messages/{id} (the `GetMessage` operationId) request.
 	GetMessage(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSandboxMessages performs a GET /v1/sandbox/messages (the `ListSandboxMessages` operationId) request.
+	ListSandboxMessages(ctx context.Context, params *ListSandboxMessagesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSandboxMessage performs a GET /v1/sandbox/messages/{id} (the `GetSandboxMessage` operationId) request.
+	GetSandboxMessage(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // ListDomains performs a GET /v1/domains (the `ListDomains` operationId) request.
@@ -622,6 +713,32 @@ func (c *Client) SendMessage(ctx context.Context, params *SendMessageParams, bod
 // GetMessage performs a GET /v1/messages/{id} (the `GetMessage` operationId) request.
 func (c *Client) GetMessage(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetMessageRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSandboxMessages performs a GET /v1/sandbox/messages (the `ListSandboxMessages` operationId) request.
+func (c *Client) ListSandboxMessages(ctx context.Context, params *ListSandboxMessagesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSandboxMessagesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSandboxMessage performs a GET /v1/sandbox/messages/{id} (the `GetSandboxMessage` operationId) request.
+func (c *Client) GetSandboxMessage(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSandboxMessageRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -862,6 +979,106 @@ func NewGetMessageRequest(server string, id string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListSandboxMessagesRequest constructs an http.Request for the ListSandboxMessages method
+func NewListSandboxMessagesRequest(server string, params *ListSandboxMessagesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/sandbox/messages"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetSandboxMessageRequest constructs an http.Request for the GetSandboxMessage method
+func NewGetSandboxMessageRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/sandbox/messages/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -878,4 +1095,4 @@ func (c *Client) applyEditors(ctx context.Context, req *http.Request, additional
 
 // Replies are decoded by package api.
 
-// Spec SHA-256: bbd2d68b9b79326cae8b43267d5ea38eab4b5bbfd4974ce31f9267f17a6b3855
+// Spec SHA-256: 3056f2d94e7c6bcef6a51b2daa4481146363f742ecda39fbe48498d9642609ab
