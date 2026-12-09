@@ -58,5 +58,5 @@ Plan: [EPIC-06](epics/EPIC-06-relay-complete.md).
 |---|---|---|
 | T1 | Read the sandbox | ✅ done (PR #19) |
 | T2 | Add and check domains | ✅ done (PR #20) |
-| T3 | Suppressions | ⬜ next |
-| T4 | Message filters | ⬜ todo |
+| T3 | Suppressions | ✅ done (PR #21) |
+| T4 | Message filters | ⬜ next |

@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRelayRefusesBadInput(t *testing.T) {
@@ -185,5 +186,60 @@ func TestClaimRelayDomainSendsOneRequest(t *testing.T) {
 	}
 	if n != 1 || body != `{"domain":"Shop.Example"}` {
 		t.Errorf("%d requests, body %q", n, body)
+	}
+}
+
+func TestRelaySuppressionsRequests(t *testing.T) {
+	var got []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Method+" "+r.URL.RequestURI())
+		if r.Method == "DELETE" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		_, _ = w.Write([]byte(`{"suppressions":[{"id":"` + testID + `","address":"a@x.test","reason":"manual","created_at":"2026-01-02T03:00:00+01:00"}]}`))
+	}))
+	defer srv.Close()
+	c := newClient(srv)
+	addr := "A+b@x.test"
+	list, err := c.RelaySuppressions(context.Background(), &addr, 0)
+	if err != nil || len(list) != 1 || list[0].CreatedAt.Location() != time.UTC || list[0].Reason != "manual" {
+		t.Errorf("list %+v, err %v", list, err)
+	}
+	if err := c.RemoveRelaySuppression(context.Background(), testID); err != nil {
+		t.Errorf("remove: %v", err)
+	}
+	want := "GET /v1/suppressions?address=A%2Bb%40x.test&limit=100|DELETE /v1/suppressions/" + testID
+	if strings.Join(got, "|") != want {
+		t.Errorf("requests = %q, want %q", got, want)
+	}
+}
+
+func TestRelaySuppressionsRefuseBadID(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("sent a request") }))
+	defer srv.Close()
+	for _, id := range []string{"", "..", testKey, testID + "/x"} {
+		if err := newClient(srv).RemoveRelaySuppression(context.Background(), id); !errors.Is(err, ErrInvalidID) || strings.Contains(err.Error(), testKey) {
+			t.Errorf("id %q: err = %v", id, err)
+		}
+	}
+}
+
+func TestRelaySuppressionsNeverNullAndBadReplies(t *testing.T) {
+	reply := func(body string) *Client {
+		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }))
+		t.Cleanup(srv.Close)
+		return newClient(srv)
+	}
+	ss, err := reply(`{"suppressions":[]}`).RelaySuppressions(context.Background(), nil, 0)
+	if err != nil || ss == nil {
+		t.Errorf("empty list = %v, err %v", ss, err)
+	}
+	for _, body := range []string{`{}`, `{"suppressions":null}`,
+		`{"suppressions":[{"address":"a","reason":"manual","created_at":"2026-01-02T03:00:00Z"}]}`,
+		`{"suppressions":[{"id":"` + testID + `","address":"a","reason":"manual"}]}`} {
+		if _, err := reply(body).RelaySuppressions(context.Background(), nil, 0); err == nil {
+			t.Errorf("%s: no error", body)
+		}
 	}
 }

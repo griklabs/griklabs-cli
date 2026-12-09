@@ -39,7 +39,7 @@ var services = []service{
 	{"cron", "cron", "/openapi.json", []string{"listJobs", "getJob", "createJob", "updateJob", "listRunsForJob", "getRun"}},
 	{"uptime", "uptime", "/openapi.json", []string{"listMonitors", "getMonitor", "createMonitor", "updateMonitor", "getDashboard"}},
 	{"email", "email", "/openapi.json", []string{"checkAddress"}},
-	{"relay", "relay", "/openapi.json", []string{"sendMessage", "listMessages", "getMessage", "listDomains", "listSandboxMessages", "getSandboxMessage", "claimDomain", "getDomain"}},
+	{"relay", "relay", "/openapi.json", []string{"sendMessage", "listMessages", "getMessage", "listDomains", "listSandboxMessages", "getSandboxMessage", "claimDomain", "getDomain", "listSuppressions", "deleteSuppression"}},
 }
 
 // generator turns a trimmed spec into Go source for package service.
