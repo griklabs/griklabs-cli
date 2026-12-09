@@ -16,7 +16,7 @@ const (
 	msgsPath  = "/v1/messages"
 )
 
-var relayTools = []string{"relay_get_domain", "relay_get_message", "relay_get_sandbox_message", "relay_list_domains", "relay_list_messages", "relay_list_sandbox", "relay_send"}
+var relayTools = []string{"relay_get_domain", "relay_get_message", "relay_get_sandbox_message", "relay_list_domains", "relay_list_messages", "relay_list_sandbox", "relay_list_suppressions", "relay_send"}
 
 // sendRec is a fake API that records the Idempotency-Key header of each request.
 type sendRec struct {
@@ -45,8 +45,8 @@ func TestMCPRelayListing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Tools) != 20 {
-		t.Errorf("%d tools, want 20", len(res.Tools))
+	if len(res.Tools) != 21 {
+		t.Errorf("%d tools, want 21", len(res.Tools))
 	}
 	var names []string
 	reads := 0
@@ -102,8 +102,8 @@ func TestMCPRelayListing(t *testing.T) {
 	if !slices.Equal(names, relayTools) {
 		t.Errorf("relay tools = %v", names)
 	}
-	if reads != 13 {
-		t.Errorf("%d read-only tools, want 13", reads)
+	if reads != 14 {
+		t.Errorf("%d read-only tools, want 14", reads)
 	}
 }
 

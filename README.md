@@ -73,6 +73,8 @@ griklabs relay domains get <domain-id>
 griklabs relay domains list
 griklabs relay sandbox list [--limit n]
 griklabs relay sandbox get <message-id>
+griklabs relay suppressions list [--address <address>] [--limit n]
+griklabs relay suppressions remove <suppression-id>
 ```
 
 `--output table` (the default) prints a table; `--output json` prints JSON on
@@ -144,6 +146,20 @@ griklabs relay send --from you@shop.example --to <address> --subject Hi --text H
 
 In JSON, `add` and `get` print one object; every field is always present, `null` when absent.
 
+When a send is refused with `all_recipients_suppressed` (exit 4), the recipient is on the suppression
+list: a hard bounce, a complaint or a manual entry. `relay suppressions list` shows the list, newest
+first, and `--address` finds one address (exact match, ignoring case); `remove` takes the ID and
+deletes the entry with one request, no confirmation. A rerun exits 4 with `suppression_not_found`.
+An empty list is not an error. In JSON, `list` is `{"suppressions": [...]}` and `remove` is
+`{"id": "...", "removed": true}`. Adding an entry is not offered. From a refused send to a resend:
+
+```
+griklabs relay send --from you@shop.example --to <address> --text Hello   # all_recipients_suppressed
+griklabs relay suppressions list --address <address>                      # prints the ID
+griklabs relay suppressions remove <suppression-id>
+griklabs relay send --from you@shop.example --to <address> --text Hello   # accepted
+```
+
 ### Exit codes
 
 | Code | Meaning |
@@ -211,10 +227,10 @@ Cursor: add this to `~/.cursor/mcp.json`.
 Desktop apps may not have `~/.local/bin` in their PATH. If one cannot find `griklabs`, use the
 full path that `command -v griklabs` prints as the `command`.
 
-There are 20 tools. Thirteen only read: `uptime_list_monitors`, `cron_list_jobs`, `cron_list_runs`,
+There are 21 tools. Fourteen only read: `uptime_list_monitors`, `cron_list_jobs`, `cron_list_runs`,
 `cron_get_run`, `email_check`, `keys_list`, `limits_get`, `relay_list_messages`,
-`relay_get_message`, `relay_list_domains`, `relay_get_domain`, `relay_list_sandbox` and
-`relay_get_sandbox_message`. Seven change things: `uptime_create_monitor`,
+`relay_get_message`, `relay_list_domains`, `relay_get_domain`, `relay_list_sandbox`,
+`relay_get_sandbox_message` and `relay_list_suppressions`. Seven change things: `uptime_create_monitor`,
 `uptime_pause_monitor`, `uptime_resume_monitor`, `cron_create_job`, `cron_pause_job`,
 `cron_resume_job` and `relay_send`. The two pause tools are marked destructive, because they
 stop something that is running. Nothing is deleted, and the create tools take no request headers
@@ -227,6 +243,7 @@ test sends too, because a client reads the mark on the tool, not the call. It ta
 attachments or custom headers. `relay_list_messages` shows live messages only; `relay_list_sandbox` and `relay_get_sandbox_message`
 read the test ones, and show the text body cut at 4000 characters.
 `relay_get_domain` shows a domain with its DNS records and their status; call it again to check verification. It changes nothing. Adding a domain is CLI-only.
+`relay_list_suppressions` lists suppressed addresses, newest first, with an optional exact `address`; removing a suppression is CLI-only: `griklabs relay suppressions remove`.
 
 Results are compact JSON. Lists take an optional `limit` (1 to 100, default 20) and say `more`.
 URLs are shown without user info, query and fragment, and long text is cut. A call to

@@ -478,3 +478,59 @@ func (c *Client) RelaySandboxMessage(ctx context.Context, id string) (*SandboxMe
 	}
 	return d, nil
 }
+
+// RelaySuppression is an address the relay refuses to send to. The JSON tags
+// are the CLI's output.
+type RelaySuppression struct {
+	ID        string    `json:"id"`
+	Address   string    `json:"address"`
+	Reason    string    `json:"reason"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// RelaySuppressions lists the suppressed addresses, newest first. A non-nil
+// address is sent as given; the API matches it exactly, ignoring case. A limit
+// of 0 means all.
+func (c *Client) RelaySuppressions(ctx context.Context, address *string, limit int) ([]RelaySuppression, error) {
+	list, err := collect(limit, func(cursor *string, size int32) ([]RelaySuppression, *string, error) {
+		var g relay.SuppressionList
+		n := int(size)
+		build := func(server string) (*http.Request, error) {
+			return relay.NewListSuppressionsRequest(server, &relay.ListSuppressionsParams{Address: address, Limit: &n, Cursor: cursor})
+		}
+		if err := c.Call(ctx, "relay", build, &g); err != nil {
+			return nil, nil, err
+		}
+		if g.Suppressions == nil {
+			return nil, nil, c.unexpectedAt("relay")
+		}
+		page := make([]RelaySuppression, 0, len(g.Suppressions))
+		for _, r := range g.Suppressions {
+			if r.Id == "" || r.CreatedAt.IsZero() {
+				return nil, nil, c.unexpectedAt("relay")
+			}
+			page = append(page, RelaySuppression{
+				ID:        c.clean(r.Id),
+				Address:   c.clean(r.Address),
+				Reason:    c.clean(string(r.Reason)),
+				CreatedAt: r.CreatedAt.UTC(),
+			})
+		}
+		return page, g.NextCursor, nil
+	})
+	if errors.Is(err, errPaging) {
+		return nil, c.unexpectedAt("relay")
+	}
+	return list, err
+}
+
+// RemoveRelaySuppression removes one suppression in one request, never
+// retried: a rerun after success is answered with suppression_not_found.
+func (c *Client) RemoveRelaySuppression(ctx context.Context, id string) error {
+	if !ValidID(id) {
+		return ErrInvalidID
+	}
+	return c.Call(ctx, "relay", func(server string) (*http.Request, error) {
+		return relay.NewDeleteSuppressionRequest(server, id)
+	}, nil)
+}

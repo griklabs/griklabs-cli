@@ -14,10 +14,11 @@ import (
 const relayUsage = `Usage: griklabs relay <subcommand>
 
 Subcommands:
-  send       send an email
-  messages   list the sent messages and show one
-  domains    add, check and list the sending domains
-  sandbox    list the test messages and show one
+  send           send an email
+  messages       list the sent messages and show one
+  domains        add, check and list the sending domains
+  sandbox        list the test messages and show one
+  suppressions   list and remove suppressed addresses
 `
 
 const relayMessagesUsage = `Usage: griklabs relay messages <subcommand>
@@ -41,6 +42,17 @@ Subcommands:
   get    show a domain with the DNS records to publish and their status
   list   list the sending domains
 `
+
+const relaySuppressionsUsage = `Usage: griklabs relay suppressions <subcommand>
+
+Subcommands:
+  list     list the suppressed addresses
+  remove   remove one suppression, so mail to that address is accepted again
+`
+
+const suppressionsListHelp = `  --address string
+    	show only this address (exact match, ignoring case)
+` + limitHelp
 
 const sendHelp = `  --from string
     	sender address (required)
@@ -68,6 +80,7 @@ const sendHelp = `  --from string
 func (a *app) relayGroup(args []string) error {
 	return a.group("relay", relayUsage, []command{
 		{"send", a.relaySend}, {"messages", a.relayMessagesGroup}, {"domains", a.relayDomainsGroup}, {"sandbox", a.relaySandboxGroup},
+		{"suppressions", a.relaySuppressionsGroup},
 	}, args)
 }
 
@@ -77,6 +90,10 @@ func (a *app) relayMessagesGroup(args []string) error {
 
 func (a *app) relaySandboxGroup(args []string) error {
 	return a.group("relay sandbox", relaySandboxUsage, []command{{"list", a.relaySandboxList}, {"get", a.relaySandboxGet}}, args)
+}
+
+func (a *app) relaySuppressionsGroup(args []string) error {
+	return a.group("relay suppressions", relaySuppressionsUsage, []command{{"list", a.relaySuppressionsList}, {"remove", a.relaySuppressionsRemove}}, args)
 }
 
 func (a *app) relayDomainsGroup(args []string) error {
@@ -487,5 +504,74 @@ func (a *app) printSandboxMessage(m *api.SandboxMessageDetail) error {
 		body += "\n"
 	}
 	_, err = a.out.Write([]byte("\nText:\n" + body))
+	return err
+}
+
+func (a *app) relaySuppressionsList(args []string) error {
+	var limit, address string
+	p, err := a.parseCmd(cmdSpec{name: "relay suppressions list", output: true, usage: " [--address <address>] [--limit n]", options: suppressionsListHelp,
+		flags: func(fs *flag.FlagSet) {
+			fs.StringVar(&address, "address", "", "")
+			fs.StringVar(&limit, "limit", "", "")
+		}}, args)
+	if err != nil || p.handled {
+		return err
+	}
+	var addr *string
+	if p.given["address"] {
+		if strings.TrimSpace(address) == "" {
+			return usageErr(errors.New("an address must not be empty"))
+		}
+		addr = &address
+	}
+	n, err := parseLimit(p, limit)
+	if err != nil {
+		return err
+	}
+	c, err := a.newClient(p.domain)
+	if err != nil {
+		return err
+	}
+	list, err := c.RelaySuppressions(context.Background(), addr, n)
+	if err != nil {
+		return err
+	}
+	if p.format == formatJSON {
+		if list == nil {
+			list = []api.RelaySuppression{}
+		}
+		return writeJSON(a.out, struct {
+			Suppressions []api.RelaySuppression `json:"suppressions"`
+		}{list})
+	}
+	rows := make([][]string, 0, len(list))
+	for _, s := range list {
+		rows = append(rows, []string{s.ID, oneLine(s.Address), oneLine(s.Reason), stamp(&s.CreatedAt)})
+	}
+	return writeTable(a.out, []string{"ID", "ADDRESS", "REASON", "CREATED"}, rows)
+}
+
+func (a *app) relaySuppressionsRemove(args []string) error {
+	p, err := a.parseCmd(cmdSpec{name: "relay suppressions remove", output: true, arg: "suppression-id"}, args)
+	if err != nil || p.handled {
+		return err
+	}
+	if err := checkID(p, "suppression"); err != nil {
+		return err
+	}
+	c, err := a.newClient(p.domain)
+	if err != nil {
+		return err
+	}
+	if err := c.RemoveRelaySuppression(context.Background(), p.arg); err != nil {
+		return err
+	}
+	if p.format == formatJSON {
+		return writeJSON(a.out, struct {
+			ID      string `json:"id"`
+			Removed bool   `json:"removed"`
+		}{p.arg, true})
+	}
+	_, err = fmt.Fprintf(a.out, "Removed suppression %s.\n", p.arg)
 	return err
 }

@@ -330,6 +330,27 @@ func (e SendMessageRequestMode) Valid() bool {
 	}
 }
 
+// Defines values for SuppressionReason.
+const (
+	Complaint  SuppressionReason = "complaint"
+	HardBounce SuppressionReason = "hard_bounce"
+	Manual     SuppressionReason = "manual"
+)
+
+// Valid indicates whether the value is a known member of the SuppressionReason enum.
+func (e SuppressionReason) Valid() bool {
+	switch e {
+	case Complaint:
+		return true
+	case HardBounce:
+		return true
+	case Manual:
+		return true
+	default:
+		return false
+	}
+}
+
 // Attachment defines model for Attachment.
 type Attachment struct {
 	Content     []byte  `json:"content"`
@@ -540,6 +561,23 @@ type SendMessageRequest struct {
 // SendMessageRequestMode defines model for SendMessageRequest.Mode.
 type SendMessageRequestMode string
 
+// Suppression defines model for Suppression.
+type Suppression struct {
+	Address   string            `json:"address"`
+	CreatedAt time.Time         `json:"created_at"`
+	Id        string            `json:"id"`
+	Reason    SuppressionReason `json:"reason"`
+}
+
+// SuppressionReason defines model for Suppression.Reason.
+type SuppressionReason string
+
+// SuppressionList defines model for SuppressionList.
+type SuppressionList struct {
+	NextCursor   *string       `json:"next_cursor,omitempty"`
+	Suppressions []Suppression `json:"suppressions"`
+}
+
 // TimelineEntry defines model for TimelineEntry.
 type TimelineEntry struct {
 	At       time.Time `json:"at"`
@@ -575,6 +613,13 @@ type SendMessageParams struct {
 type ListSandboxMessagesParams struct {
 	Limit  *int    `form:"limit,omitempty" json:"limit,omitempty"`
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListSuppressionsParams defines parameters for ListSuppressions.
+type ListSuppressionsParams struct {
+	Address *string `form:"address,omitempty" json:"address,omitempty"`
+	Limit   *int    `form:"limit,omitempty" json:"limit,omitempty"`
+	Cursor  *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
 // ClaimDomainJSONRequestBody defines body for ClaimDomain for application/json ContentType.
@@ -690,6 +735,12 @@ type ClientInterface interface {
 
 	// GetSandboxMessage performs a GET /v1/sandbox/messages/{id} (the `GetSandboxMessage` operationId) request.
 	GetSandboxMessage(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSuppressions performs a GET /v1/suppressions (the `ListSuppressions` operationId) request.
+	ListSuppressions(ctx context.Context, params *ListSuppressionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteSuppression performs a DELETE /v1/suppressions/{id} (the `DeleteSuppression` operationId) request.
+	DeleteSuppression(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // ListDomains performs a GET /v1/domains (the `ListDomains` operationId) request.
@@ -816,6 +867,32 @@ func (c *Client) ListSandboxMessages(ctx context.Context, params *ListSandboxMes
 // GetSandboxMessage performs a GET /v1/sandbox/messages/{id} (the `GetSandboxMessage` operationId) request.
 func (c *Client) GetSandboxMessage(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetSandboxMessageRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSuppressions performs a GET /v1/suppressions (the `ListSuppressions` operationId) request.
+func (c *Client) ListSuppressions(ctx context.Context, params *ListSuppressionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSuppressionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteSuppression performs a DELETE /v1/suppressions/{id} (the `DeleteSuppression` operationId) request.
+func (c *Client) DeleteSuppression(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteSuppressionRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -1230,6 +1307,118 @@ func NewGetSandboxMessageRequest(server string, id string) (*http.Request, error
 	return req, nil
 }
 
+// NewListSuppressionsRequest constructs an http.Request for the ListSuppressions method
+func NewListSuppressionsRequest(server string, params *ListSuppressionsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/suppressions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Address != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "address", *params.Address, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteSuppressionRequest constructs an http.Request for the DeleteSuppression method
+func NewDeleteSuppressionRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/suppressions/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -1246,4 +1435,4 @@ func (c *Client) applyEditors(ctx context.Context, req *http.Request, additional
 
 // Replies are decoded by package api.
 
-// Spec SHA-256: 8a8ec7974a49e44d0d9e77c9d2d3fe1f38fa04dc8b1cce43545c53d653d873f7
+// Spec SHA-256: 88f75c078475957f23000fb458ddf0b7f2f34bc8234a6f4c9290f8974fc277d9
