@@ -127,3 +127,34 @@ func TestRelayMessagesPaging(t *testing.T) {
 		t.Errorf("messages %d, err %v, queries %q", len(ms), err, queries)
 	}
 }
+
+func TestRelaySandboxRefusesBadID(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("sent a request") }))
+	defer srv.Close()
+	for _, id := range []string{testKey, "..", ""} {
+		_, err := newClient(srv).RelaySandboxMessage(context.Background(), id)
+		if !errors.Is(err, ErrInvalidID) || strings.Contains(err.Error(), testKey) {
+			t.Errorf("id %q: err = %v", id, err)
+		}
+	}
+}
+
+func TestRelaySandboxMessageDropsHiddenParts(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"id":"` + testID + `","from":"a","subject":"s","recipients":null,"recipient_count":0,"size_bytes":3,` +
+			`"created_at":"2026-01-02T03:00:00+01:00","parsed":true,"text":"a\r\nb\u001b ` + testKey + `","html":"<p>SECRET</p>",` +
+			`"headers":[{"name":"X","value":"secret"}],"raw_mime":"c2VjcmV0","attachments":null}`))
+	}))
+	defer srv.Close()
+	m, err := newClient(srv).RelaySandboxMessage(context.Background(), testID)
+	if err != nil || !m.HasHTML || m.Text == nil || *m.Text != "a\nb [redacted]" || m.Recipients == nil || m.Attachments == nil ||
+		m.CreatedAt.Location().String() != "UTC" {
+		t.Fatalf("message %+v, err %v", m, err)
+	}
+	b, _ := json.Marshal(m)
+	for _, s := range []string{"secret", "SECRET", "headers", "raw_mime", "c2VjcmV0"} {
+		if strings.Contains(string(b), s) {
+			t.Errorf("json shows %q: %s", s, b)
+		}
+	}
+}

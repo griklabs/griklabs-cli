@@ -16,6 +16,7 @@ Subcommands:
   send       send an email
   messages   list the sent messages and show one
   domains    list the sending domains
+  sandbox    list the test messages and show one
 `
 
 const relayMessagesUsage = `Usage: griklabs relay messages <subcommand>
@@ -23,6 +24,13 @@ const relayMessagesUsage = `Usage: griklabs relay messages <subcommand>
 Subcommands:
   list   list the sent messages
   get    show one message with its deliveries
+`
+
+const relaySandboxUsage = `Usage: griklabs relay sandbox <subcommand>
+
+Subcommands:
+  list   list the test messages
+  get    show one test message with its text body
 `
 
 const relayDomainsUsage = `Usage: griklabs relay domains <subcommand>
@@ -56,12 +64,16 @@ const sendHelp = `  --from string
 // relayGroup is the "relay" command group.
 func (a *app) relayGroup(args []string) error {
 	return a.group("relay", relayUsage, []command{
-		{"send", a.relaySend}, {"messages", a.relayMessagesGroup}, {"domains", a.relayDomainsGroup},
+		{"send", a.relaySend}, {"messages", a.relayMessagesGroup}, {"domains", a.relayDomainsGroup}, {"sandbox", a.relaySandboxGroup},
 	}, args)
 }
 
 func (a *app) relayMessagesGroup(args []string) error {
 	return a.group("relay messages", relayMessagesUsage, []command{{"list", a.relayMessagesList}, {"get", a.relayMessagesGet}}, args)
+}
+
+func (a *app) relaySandboxGroup(args []string) error {
+	return a.group("relay sandbox", relaySandboxUsage, []command{{"list", a.relaySandboxList}, {"get", a.relaySandboxGet}}, args)
 }
 
 func (a *app) relayDomainsGroup(args []string) error {
@@ -266,4 +278,113 @@ func (a *app) relayDomainsList(args []string) error {
 		rows = append(rows, []string{d.ID, d.Domain, d.Status, stamp(d.VerifiedAt)})
 	}
 	return writeTable(a.out, []string{"ID", "DOMAIN", "STATUS", "VERIFIED"}, rows)
+}
+
+func (a *app) relaySandboxList(args []string) error {
+	var limit string
+	p, err := a.parseCmd(cmdSpec{name: "relay sandbox list", output: true, usage: " [--limit n]", options: limitHelp,
+		flags: func(fs *flag.FlagSet) { fs.StringVar(&limit, "limit", "", "") }}, args)
+	if err != nil || p.handled {
+		return err
+	}
+	n, err := parseLimit(p, limit)
+	if err != nil {
+		return err
+	}
+	c, err := a.newClient(p.domain)
+	if err != nil {
+		return err
+	}
+	msgs, err := c.RelaySandbox(context.Background(), n)
+	if err != nil {
+		return err
+	}
+	if p.format == formatJSON {
+		return writeJSON(a.out, struct {
+			Messages []api.SandboxMessage `json:"messages"`
+		}{msgs})
+	}
+	rows := make([][]string, 0, len(msgs))
+	for _, m := range msgs {
+		rows = append(rows, []string{m.ID, m.From, oneLine(m.Subject), strconv.Itoa(m.RecipientCount), stamp(&m.CreatedAt)})
+	}
+	return writeTable(a.out, []string{"ID", "FROM", "SUBJECT", "RECIPIENTS", "CREATED"}, rows)
+}
+
+func (a *app) relaySandboxGet(args []string) error {
+	p, err := a.parseCmd(cmdSpec{name: "relay sandbox get", output: true, arg: "message-id"}, args)
+	if err != nil || p.handled {
+		return err
+	}
+	if err := checkID(p, "message"); err != nil {
+		return err
+	}
+	c, err := a.newClient(p.domain)
+	if err != nil {
+		return err
+	}
+	m, err := c.RelaySandboxMessage(context.Background(), p.arg)
+	if err != nil {
+		return err
+	}
+	if p.format == formatJSON {
+		return writeJSON(a.out, m)
+	}
+	return a.printSandboxMessage(m)
+}
+
+// recipientsOf joins the addresses of one kind, or "-" when there are none.
+func recipientsOf(rs []api.RelayRecipient, kind string) string {
+	var list []string
+	for _, r := range rs {
+		if r.Kind == kind {
+			list = append(list, oneLine(r.Address))
+		}
+	}
+	if len(list) == 0 {
+		return "-"
+	}
+	return strings.Join(list, ", ")
+}
+
+func (a *app) printSandboxMessage(m *api.SandboxMessageDetail) error {
+	err := writeFields(a.out, "", [][2]string{
+		{"ID", m.ID},
+		{"From", m.From},
+		{"To", recipientsOf(m.Recipients, "to")},
+		{"Cc", recipientsOf(m.Recipients, "cc")},
+		{"Bcc", recipientsOf(m.Recipients, "bcc")},
+		{"Subject", oneLine(m.Subject)},
+		{"Size", strconv.FormatInt(m.SizeBytes, 10) + " bytes"},
+		{"Created", stamp(&m.CreatedAt)},
+		{"Parsed", yesNo(&m.Parsed)},
+		{"HTML", yesNo(&m.HasHTML)},
+		{"Attachments", strconv.Itoa(len(m.Attachments))},
+	})
+	if err != nil {
+		return err
+	}
+	for i, at := range m.Attachments {
+		if _, err := a.out.Write([]byte("\nAttachment " + strconv.Itoa(i+1) + ":\n")); err != nil {
+			return err
+		}
+		err := writeFields(a.out, "  ", [][2]string{
+			{"Filename", oneLine(at.Filename)},
+			{"Type", oneLine(at.ContentType)},
+			{"Size", strconv.FormatInt(at.SizeBytes, 10) + " bytes"},
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if m.Text == nil {
+		_, err := a.out.Write([]byte("\nText:  -\n"))
+		return err
+	}
+	body := *m.Text
+	if !strings.HasSuffix(body, "\n") {
+		body += "\n"
+	}
+	_, err = a.out.Write([]byte("\nText:\n" + body))
+	return err
 }

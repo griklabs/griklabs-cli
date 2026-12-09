@@ -249,3 +249,135 @@ func (c *Client) RelayDomains(ctx context.Context) ([]RelayDomain, error) {
 	}
 	return out, nil
 }
+
+// RelayRecipient is one recipient of a sandbox message.
+type RelayRecipient struct {
+	Address string `json:"address"`
+	Kind    string `json:"kind"`
+}
+
+// SandboxMessage is a test message in a list. Headers, raw source and bodies
+// are left out on purpose. The JSON tags are the CLI's output.
+type SandboxMessage struct {
+	ID             string           `json:"id"`
+	From           string           `json:"from"`
+	Subject        string           `json:"subject"`
+	Recipients     []RelayRecipient `json:"recipients"`
+	RecipientCount int              `json:"recipient_count"`
+	SizeBytes      int64            `json:"size_bytes"`
+	CreatedAt      time.Time        `json:"created_at"`
+}
+
+// SandboxAttachment is the metadata of an attachment. Its content is never read.
+type SandboxAttachment struct {
+	Filename    string `json:"filename"`
+	ContentType string `json:"content_type"`
+	SizeBytes   int64  `json:"size_bytes"`
+}
+
+// SandboxMessageDetail is a test message with its text body. Its headers, raw
+// source and HTML are left out on purpose; HasHTML says only that there is an
+// HTML part.
+type SandboxMessageDetail struct {
+	ID             string              `json:"id"`
+	From           string              `json:"from"`
+	Subject        string              `json:"subject"`
+	Recipients     []RelayRecipient    `json:"recipients"`
+	RecipientCount int                 `json:"recipient_count"`
+	SizeBytes      int64               `json:"size_bytes"`
+	CreatedAt      time.Time           `json:"created_at"`
+	Parsed         bool                `json:"parsed"`
+	Text           *string             `json:"text"`
+	HasHTML        bool                `json:"has_html"`
+	Attachments    []SandboxAttachment `json:"attachments"`
+}
+
+func (c *Client) sandboxRecipients(in []relay.SandboxRecipient) []RelayRecipient {
+	out := make([]RelayRecipient, 0, len(in))
+	for _, r := range in {
+		out = append(out, RelayRecipient{Address: c.clean(r.Address), Kind: c.clean(string(r.Kind))})
+	}
+	return out
+}
+
+func (c *Client) sandboxMessage(g relay.SandboxMessageSummary) (SandboxMessage, error) {
+	if g.Id == "" || g.CreatedAt.IsZero() {
+		return SandboxMessage{}, c.unexpectedAt("relay")
+	}
+	return SandboxMessage{
+		ID:             c.clean(g.Id),
+		From:           c.clean(g.From),
+		Subject:        c.clean(g.Subject),
+		Recipients:     c.sandboxRecipients(g.Recipients),
+		RecipientCount: g.RecipientCount,
+		SizeBytes:      g.SizeBytes,
+		CreatedAt:      g.CreatedAt.UTC(),
+	}, nil
+}
+
+// RelaySandbox lists the account's test messages in the API's order. A limit
+// of 0 means all.
+func (c *Client) RelaySandbox(ctx context.Context, limit int) ([]SandboxMessage, error) {
+	list, err := collect(limit, func(cursor *string, size int32) ([]SandboxMessage, *string, error) {
+		var g relay.SandboxMessageList
+		n := int(size)
+		build := func(server string) (*http.Request, error) {
+			return relay.NewListSandboxMessagesRequest(server, &relay.ListSandboxMessagesParams{Limit: &n, Cursor: cursor})
+		}
+		if err := c.Call(ctx, "relay", build, &g); err != nil {
+			return nil, nil, err
+		}
+		if g.Messages == nil {
+			return nil, nil, c.unexpectedAt("relay")
+		}
+		page := make([]SandboxMessage, 0, len(g.Messages))
+		for _, r := range g.Messages {
+			m, err := c.sandboxMessage(r)
+			if err != nil {
+				return nil, nil, err
+			}
+			page = append(page, m)
+		}
+		return page, g.NextCursor, nil
+	})
+	if errors.Is(err, errPaging) {
+		return nil, c.unexpectedAt("relay")
+	}
+	return list, err
+}
+
+// RelaySandboxMessage returns one test message with its text body. Its
+// headers, raw source and HTML are dropped.
+func (c *Client) RelaySandboxMessage(ctx context.Context, id string) (*SandboxMessageDetail, error) {
+	if !ValidID(id) {
+		return nil, ErrInvalidID
+	}
+	var g relay.SandboxMessageDetail
+	if err := c.Call(ctx, "relay", func(server string) (*http.Request, error) {
+		return relay.NewGetSandboxMessageRequest(server, id)
+	}, &g); err != nil {
+		return nil, err
+	}
+	if g.Id == "" || g.CreatedAt.IsZero() {
+		return nil, c.unexpectedAt("relay")
+	}
+	d := &SandboxMessageDetail{
+		ID:             c.clean(g.Id),
+		From:           c.clean(g.From),
+		Subject:        c.clean(g.Subject),
+		Recipients:     c.sandboxRecipients(g.Recipients),
+		RecipientCount: g.RecipientCount,
+		SizeBytes:      g.SizeBytes,
+		CreatedAt:      g.CreatedAt.UTC(),
+		Parsed:         g.Parsed,
+		Text:           c.cleanPtr(g.Text, true),
+		HasHTML:        g.Html != nil,
+		Attachments:    make([]SandboxAttachment, 0, len(g.Attachments)),
+	}
+	for _, a := range g.Attachments {
+		d.Attachments = append(d.Attachments, SandboxAttachment{
+			Filename: c.clean(a.Filename), ContentType: c.clean(a.ContentType), SizeBytes: a.SizeBytes,
+		})
+	}
+	return d, nil
+}

@@ -203,13 +203,13 @@ func answer(status int, body string) func(*http.Request) reply {
 }
 
 var toolNames = []string{"cron_create_job", "cron_get_run", "cron_list_jobs", "cron_list_runs", "cron_pause_job", "cron_resume_job", "email_check", "keys_list", "limits_get",
-	"relay_get_message", "relay_list_domains", "relay_list_messages", "relay_send",
+	"relay_get_message", "relay_get_sandbox_message", "relay_list_domains", "relay_list_messages", "relay_list_sandbox", "relay_send",
 	"uptime_create_monitor", "uptime_list_monitors", "uptime_pause_monitor", "uptime_resume_monitor"}
 
-// readTool is the ten tools that only read.
+// readTool is the twelve tools that only read.
 var readTool = map[string]bool{"cron_get_run": true, "cron_list_jobs": true, "cron_list_runs": true, "email_check": true,
-	"keys_list": true, "limits_get": true, "relay_get_message": true, "relay_list_domains": true, "relay_list_messages": true,
-	"uptime_list_monitors": true}
+	"keys_list": true, "limits_get": true, "relay_get_message": true, "relay_get_sandbox_message": true, "relay_list_domains": true, "relay_list_messages": true,
+	"relay_list_sandbox": true, "uptime_list_monitors": true}
 
 func TestMCPListTools(t *testing.T) {
 	m := startMCP(t, mcpOpts{})

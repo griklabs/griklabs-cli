@@ -56,7 +56,7 @@ Plan: [EPIC-06](epics/EPIC-06-relay-complete.md).
 
 | Task | Title | Status |
 |---|---|---|
-| T1 | Read the sandbox | ⬜ next |
-| T2 | Add and check domains | ⬜ todo |
+| T1 | Read the sandbox | ✅ done (PR #19) |
+| T2 | Add and check domains | ⬜ next |
 | T3 | Suppressions | ⬜ todo |
 | T4 | Message filters | ⬜ todo |
