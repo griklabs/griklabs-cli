@@ -66,7 +66,8 @@ griklabs relay send --from <address> --to <address>... [--cc <address>]...
                     [--bcc <address>]... [--reply-to <address>] [--subject <text>]
                     [--text <text>] [--html <html>] [--mode live|test]
                     [--idempotency-key <key>]
-griklabs relay messages list [--limit n]
+griklabs relay messages list [--status s] [--recipient <address>] [--after <time>]
+                             [--before <time>] [--limit n]
 griklabs relay messages get <message-id>
 griklabs relay domains add <domain>
 griklabs relay domains get <domain-id>
@@ -119,6 +120,13 @@ delivery with its last response and exits 0 even when a delivery failed; the tim
 delivery is in JSON only. A message's body, source and headers are never printed, in either
 format. In JSON, `messages list` is `{"messages": [...]}` and `domains list` is
 `{"domains": [...]}`; every field is always present, `null` when absent, and times are UTC.
+
+`relay messages list` takes filters, which apply to every page: `--status` (`queued`, `delivered`,
+`bounced`, `failed`, `partial` or `suppressed`), `--recipient` (an address that got a delivery as to, cc or
+bcc; exact match, ignoring case), `--after` (created at or after) and `--before` (created before; it must be
+later than `--after`). Times are RFC 3339 only, and a bad value exits 2 without a request. For example,
+`relay messages list --status bounced --after 2026-12-01T00:00:00Z`. The MCP tool `relay_list_messages`
+takes the same four inputs.
 
 `relay sandbox list` and `get` read the sandbox: the test messages sent with `--mode test` (or by `relay_send`
 with no mode), kept 7 days and never delivered. `list` shows each message's ID, sender, subject, recipients,

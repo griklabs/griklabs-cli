@@ -52,11 +52,11 @@ Plan: [EPIC-05](epics/EPIC-05-relay.md). ✅ Complete.
 
 ### EPIC-06 — Email Relay, complete
 
-Plan: [EPIC-06](epics/EPIC-06-relay-complete.md).
+Plan: [EPIC-06](epics/EPIC-06-relay-complete.md). ✅ Complete.
 
 | Task | Title | Status |
 |---|---|---|
 | T1 | Read the sandbox | ✅ done (PR #19) |
 | T2 | Add and check domains | ✅ done (PR #20) |
 | T3 | Suppressions | ✅ done (PR #21) |
-| T4 | Message filters | ⬜ next |
+| T4 | Message filters | ✅ done (PR #22) |

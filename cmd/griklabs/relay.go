@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/griklabs/griklabs-cli/internal/api"
 )
@@ -52,6 +53,16 @@ Subcommands:
 
 const suppressionsListHelp = `  --address string
     	show only this address (exact match, ignoring case)
+` + limitHelp
+
+const messagesListHelp = `  --status string
+    	show only messages with this status: queued, delivered, bounced, failed, partial or suppressed
+  --recipient string
+    	show only messages with a delivery to this address (to, cc or bcc; exact match, ignoring case)
+  --after string
+    	show only messages created at or after this time (RFC 3339, like 2026-12-01T00:00:00Z)
+  --before string
+    	show only messages created before this time (RFC 3339); must be later than --after
 ` + limitHelp
 
 const sendHelp = `  --from string
@@ -189,12 +200,59 @@ func newRelayMessage(p *parsed, from, replyTo, subject, text, html, mode, key st
 	return n, nil
 }
 
+// relayMessageFilter checks the message filters and builds the filter. given
+// says whether a value was supplied; prefix is "--" for flags and empty for
+// tool inputs. An error never contains a value.
+func relayMessageFilter(status, recipient, after, before string, given func(string) bool, prefix string) (api.RelayMessageFilter, error) {
+	var f api.RelayMessageFilter
+	if given("status") {
+		if !api.ValidRelayStatus(status) {
+			return f, fmt.Errorf("invalid %sstatus: want queued, delivered, bounced, failed, partial or suppressed", prefix)
+		}
+		f.Status = &status
+	}
+	if given("recipient") {
+		if strings.TrimSpace(recipient) == "" {
+			return f, errors.New("a recipient must not be empty")
+		}
+		f.Recipient = &recipient
+	}
+	for _, t := range []struct {
+		name, value string
+		dst         **time.Time
+	}{{"after", after, &f.After}, {"before", before, &f.Before}} {
+		if !given(t.name) {
+			continue
+		}
+		v, err := time.Parse(time.RFC3339, t.value)
+		if err != nil {
+			return f, fmt.Errorf("invalid %s%s: want an RFC 3339 time, like 2026-12-01T00:00:00Z", prefix, t.name)
+		}
+		*t.dst = &v
+	}
+	if f.After != nil && f.Before != nil && !f.Before.After(*f.After) {
+		return f, fmt.Errorf("%sbefore must be later than %safter", prefix, prefix)
+	}
+	return f, nil
+}
+
 func (a *app) relayMessagesList(args []string) error {
-	var limit string
-	p, err := a.parseCmd(cmdSpec{name: "relay messages list", output: true, usage: " [--limit n]", options: limitHelp,
-		flags: func(fs *flag.FlagSet) { fs.StringVar(&limit, "limit", "", "") }}, args)
+	var limit, status, recipient, after, before string
+	p, err := a.parseCmd(cmdSpec{name: "relay messages list", output: true,
+		usage: " [--status s] [--recipient <address>] [--after <time>] [--before <time>] [--limit n]", options: messagesListHelp,
+		flags: func(fs *flag.FlagSet) {
+			fs.StringVar(&status, "status", "", "")
+			fs.StringVar(&recipient, "recipient", "", "")
+			fs.StringVar(&after, "after", "", "")
+			fs.StringVar(&before, "before", "", "")
+			fs.StringVar(&limit, "limit", "", "")
+		}}, args)
 	if err != nil || p.handled {
 		return err
+	}
+	f, err := relayMessageFilter(status, recipient, after, before, func(n string) bool { return p.given[n] }, "--")
+	if err != nil {
+		return usageErr(err)
 	}
 	n, err := parseLimit(p, limit)
 	if err != nil {
@@ -204,7 +262,7 @@ func (a *app) relayMessagesList(args []string) error {
 	if err != nil {
 		return err
 	}
-	msgs, err := c.RelayMessages(context.Background(), n)
+	msgs, err := c.RelayMessages(context.Background(), f, n)
 	if err != nil {
 		return err
 	}

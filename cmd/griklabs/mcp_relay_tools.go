@@ -40,6 +40,30 @@ type relaySuppressionsIn struct {
 	Address string `json:"address,omitempty" jsonschema:"show only this address (exact match, ignoring case)"`
 }
 
+type relayMessagesIn struct {
+	Limit     int    `json:"limit,omitempty" jsonschema:"most items to return, 1 to 100 (default 20)"`
+	Status    string `json:"status,omitempty" jsonschema:"only messages with this status: queued, delivered, bounced, failed, partial or suppressed"`
+	Recipient string `json:"recipient,omitempty" jsonschema:"only messages with a delivery to this address (exact match, ignoring case; to, cc or bcc)"`
+	After     string `json:"after,omitempty" jsonschema:"only messages created at or after this time (RFC 3339, like 2026-12-01T00:00:00Z)"`
+	Before    string `json:"before,omitempty" jsonschema:"only messages created before this time (RFC 3339); must be later than after"`
+}
+
+// filter checks the filters and builds them; an empty input is not given.
+func (in relayMessagesIn) filter() (api.RelayMessageFilter, error) {
+	given := func(n string) bool {
+		switch n {
+		case "status":
+			return in.Status != ""
+		case "recipient":
+			return in.Recipient != ""
+		case "after":
+			return in.After != ""
+		}
+		return in.Before != ""
+	}
+	return relayMessageFilter(in.Status, in.Recipient, in.After, in.Before, given, "")
+}
+
 type relayMessageIn struct {
 	MessageID string `json:"message_id" jsonschema:"ID of the message (a UUID)"`
 }
@@ -100,11 +124,20 @@ func (a *app) addRelayTools(s *mcp.Server, d string) {
 		})
 
 	addReadTool(a, s, d, "relay_list_messages", "List the account's sent messages. Live messages only: "+
-		"test messages are not listed. At most limit items; more is true when there are others.",
-		func(in listIn) error { _, err := listLimit(in.Limit); return err },
-		func(ctx context.Context, c *api.Client, in listIn) (any, error) {
+		"test messages are not listed. At most limit items; more is true when there are others. "+
+		"Filter by status, by recipient (exact address, ignoring case, any of to/cc/bcc), and by creation time: "+
+		"after is inclusive, before is exclusive, both RFC 3339.",
+		func(in relayMessagesIn) error {
+			if _, err := in.filter(); err != nil {
+				return err
+			}
+			_, err := listLimit(in.Limit)
+			return err
+		},
+		func(ctx context.Context, c *api.Client, in relayMessagesIn) (any, error) {
 			n, _ := listLimit(in.Limit)
-			ms, err := c.RelayMessages(ctx, n+1)
+			f, _ := in.filter()
+			ms, err := c.RelayMessages(ctx, f, n+1)
 			if err != nil {
 				return nil, err
 			}

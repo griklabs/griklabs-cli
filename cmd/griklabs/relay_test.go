@@ -460,7 +460,7 @@ func TestRelayHelp(t *testing.T) {
 	}
 	cmds := map[string]string{
 		"relay send":          "Usage: griklabs relay send --from <address> --to <address>...",
-		"relay messages list": "Usage: griklabs relay messages list [--limit n] [--domain host] [--output table|json]\n",
+		"relay messages list": "Usage: griklabs relay messages list [--status s] [--recipient <address>] [--after <time>] [--before <time>] [--limit n] [--domain host] [--output table|json]\n",
 		"relay messages get":  "Usage: griklabs relay messages get <message-id> [--domain host] [--output table|json]\n",
 		"relay domains list":  "Usage: griklabs relay domains list [--domain host] [--output table|json]\n",
 	}
