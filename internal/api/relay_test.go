@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -105,7 +106,7 @@ func TestRelayListsNeverNull(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := newClient(srv)
-	ms, e1 := c.RelayMessages(context.Background(), 0)
+	ms, e1 := c.RelayMessages(context.Background(), RelayMessageFilter{}, 0)
 	ds, e2 := c.RelayDomains(context.Background())
 	if e1 != nil || e2 != nil || ms == nil || ds == nil {
 		t.Errorf("%v %v, err %v %v", ms, ds, e1, e2)
@@ -123,7 +124,7 @@ func TestRelayMessagesPaging(t *testing.T) {
 		_, _ = w.Write([]byte(`{"messages":[{"id":"` + testID + `","created_at":"2026-01-02T00:00:00Z"}],"next_cursor":` + next + `}`))
 	}))
 	defer srv.Close()
-	ms, err := newClient(srv).RelayMessages(context.Background(), 0)
+	ms, err := newClient(srv).RelayMessages(context.Background(), RelayMessageFilter{}, 0)
 	if err != nil || len(ms) != 2 || strings.Join(queries, "|") != "limit=100|limit=100&cursor=c1" {
 		t.Errorf("messages %d, err %v, queries %q", len(ms), err, queries)
 	}
@@ -240,6 +241,63 @@ func TestRelaySuppressionsNeverNullAndBadReplies(t *testing.T) {
 		`{"suppressions":[{"id":"` + testID + `","address":"a","reason":"manual"}]}`} {
 		if _, err := reply(body).RelaySuppressions(context.Background(), nil, 0); err == nil {
 			t.Errorf("%s: no error", body)
+		}
+	}
+}
+
+func TestRelayMessagesFilterQuery(t *testing.T) {
+	var got []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.URL.RawQuery)
+		next := "null"
+		if r.URL.Query().Get("cursor") == "" {
+			next = `"c1"`
+		}
+		_, _ = w.Write([]byte(`{"messages":[{"id":"` + testID + `","created_at":"2026-01-02T00:00:00Z"}],"next_cursor":` + next + `}`))
+	}))
+	defer srv.Close()
+	status, rcpt := "bounced", "a+b@x.test"
+	after := time.Date(2026, 12, 1, 0, 0, 0, 0, time.FixedZone("", 2*3600))
+	before := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		f    RelayMessageFilter
+		want string
+	}{
+		{"none", RelayMessageFilter{}, "limit=100|limit=100&cursor=c1"},
+		{"status", RelayMessageFilter{Status: &status}, "status=bounced&limit=100|status=bounced&limit=100&cursor=c1"},
+		{"recipient", RelayMessageFilter{Recipient: &rcpt}, "recipient=a%2Bb%40x.test&limit=100|recipient=a%2Bb%40x.test&limit=100&cursor=c1"},
+		{"times", RelayMessageFilter{After: &after, Before: &before},
+			"after=2026-12-01T00%3A00%3A00%2B02%3A00&before=2026-12-02T00%3A00%3A00Z&limit=100" +
+				"|after=2026-12-01T00%3A00%3A00%2B02%3A00&before=2026-12-02T00%3A00%3A00Z&limit=100&cursor=c1"},
+	}
+	for _, tt := range tests {
+		got = nil
+		if _, err := newClient(srv).RelayMessages(context.Background(), tt.f, 0); err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		if g := strings.Join(got, "|"); g != tt.want {
+			t.Errorf("%s: queries\n got %q\nwant %q", tt.name, g, tt.want)
+		}
+	}
+	// The offset input keeps its instant.
+	got = nil
+	_, _ = newClient(srv).RelayMessages(context.Background(), RelayMessageFilter{After: &after}, 1)
+	q, _ := url.ParseQuery(got[0])
+	if p, err := time.Parse(time.RFC3339, q.Get("after")); err != nil || !p.Equal(after) {
+		t.Errorf("after = %q, err %v", q.Get("after"), err)
+	}
+}
+
+func TestValidRelayStatus(t *testing.T) {
+	for _, s := range []string{"queued", "delivered", "bounced", "failed", "partial", "suppressed"} {
+		if !ValidRelayStatus(s) {
+			t.Errorf("%q refused", s)
+		}
+	}
+	for _, s := range []string{"", "Bounced", "nope", " queued"} {
+		if ValidRelayStatus(s) {
+			t.Errorf("%q accepted", s)
 		}
 	}
 }

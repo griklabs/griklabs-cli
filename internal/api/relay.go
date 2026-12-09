@@ -148,14 +148,33 @@ func (c *Client) relayMessage(g relay.MessageSummary) (RelayMessage, error) {
 	}, nil
 }
 
-// RelayMessages lists the account's messages in the API's order. A limit of 0
-// means all. The sandbox is not listed.
-func (c *Client) RelayMessages(ctx context.Context, limit int) ([]RelayMessage, error) {
+// RelayMessageFilter narrows a message list. A nil field is not sent. The
+// recipient is sent as given; the API matches it exactly, ignoring case, among
+// the to, cc and bcc addresses. After is inclusive and Before exclusive.
+type RelayMessageFilter struct {
+	Status    *string
+	Recipient *string
+	After     *time.Time
+	Before    *time.Time
+}
+
+// ValidRelayStatus reports whether s is a message status the API knows.
+func ValidRelayStatus(s string) bool { return relay.MessageStatus(s).Valid() }
+
+// RelayMessages lists the account's messages that match the filter, in the
+// API's order. The filter is sent with every page. A limit of 0 means all. The
+// sandbox is not listed.
+func (c *Client) RelayMessages(ctx context.Context, f RelayMessageFilter, limit int) ([]RelayMessage, error) {
 	list, err := collect(limit, func(cursor *string, size int32) ([]RelayMessage, *string, error) {
 		var g relay.MessageList
 		n := int(size)
 		build := func(server string) (*http.Request, error) {
-			return relay.NewListMessagesRequest(server, &relay.ListMessagesParams{Limit: &n, Cursor: cursor})
+			params := &relay.ListMessagesParams{Recipient: f.Recipient, After: f.After, Before: f.Before, Limit: &n, Cursor: cursor}
+			if f.Status != nil {
+				st := relay.MessageStatus(*f.Status)
+				params.Status = &st
+			}
+			return relay.NewListMessagesRequest(server, params)
 		}
 		if err := c.Call(ctx, "relay", build, &g); err != nil {
 			return nil, nil, err
