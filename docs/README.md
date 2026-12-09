@@ -49,3 +49,14 @@ Plan: [EPIC-05](epics/EPIC-05-relay.md). ✅ Complete.
 |---|---|---|
 | T1 | `relay` commands | ✅ done (PR #15) |
 | T2 | `relay` MCP tools | ✅ done (PR #16) |
+
+### EPIC-06 — Email Relay, complete
+
+Plan: [EPIC-06](epics/EPIC-06-relay-complete.md).
+
+| Task | Title | Status |
+|---|---|---|
+| T1 | Read the sandbox | ⬜ next |
+| T2 | Add and check domains | ⬜ todo |
+| T3 | Suppressions | ⬜ todo |
+| T4 | Message filters | ⬜ todo |
