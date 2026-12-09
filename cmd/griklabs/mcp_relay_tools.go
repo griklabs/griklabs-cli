@@ -14,6 +14,7 @@ import (
 // Limits of text in relay results, in runes. The subject is cut at cutName.
 const (
 	cutAddress = 500
+	cutRecord  = 1000
 	cutBody    = 4000
 )
 
@@ -28,6 +29,10 @@ type relaySendIn struct {
 	HTML           string   `json:"html,omitempty" jsonschema:"HTML body; give this, text or both"`
 	Mode           string   `json:"mode,omitempty" jsonschema:"test (the default) goes to a sandbox and delivers nothing; live sends real mail to the recipients and is used only when the user asked for this message to be sent"`
 	IdempotencyKey string   `json:"idempotency_key,omitempty" jsonschema:"1 to 255 visible ASCII characters; a retry with the same key and input does not send twice. Use a new key for a different message or mode"`
+}
+
+type relayDomainIn struct {
+	DomainID string `json:"domain_id" jsonschema:"ID of the domain (a UUID)"`
 }
 
 type relayMessageIn struct {
@@ -172,6 +177,23 @@ func (a *app) addRelayTools(s *mcp.Server, d string) {
 			for i := range m.Attachments {
 				m.Attachments[i].Filename = cut(m.Attachments[i].Filename, cutAddress)
 				m.Attachments[i].ContentType = cut(m.Attachments[i].ContentType, cutAddress)
+			}
+			return m, nil
+		})
+
+	addReadTool(a, s, d, "relay_get_domain", "Show one sending domain with the DNS records to publish and the status of each record. "+
+		"Calling it again checks the verification. It changes nothing, DNS included. "+
+		"Adding a domain is done only with the CLI: griklabs relay domains add.",
+		func(in relayDomainIn) error { return checkUUID(in.DomainID) },
+		func(ctx context.Context, c *api.Client, in relayDomainIn) (any, error) {
+			m, err := c.RelayDomain(ctx, in.DomainID)
+			if err != nil {
+				return nil, err
+			}
+			m.Domain = cut(m.Domain, cutAddress)
+			for i := range m.Records {
+				m.Records[i].Name = cut(m.Records[i].Name, cutRecord)
+				m.Records[i].Value = cut(m.Records[i].Value, cutRecord)
 			}
 			return m, nil
 		})

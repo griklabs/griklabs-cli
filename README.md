@@ -68,6 +68,8 @@ griklabs relay send --from <address> --to <address>... [--cc <address>]...
                     [--idempotency-key <key>]
 griklabs relay messages list [--limit n]
 griklabs relay messages get <message-id>
+griklabs relay domains add <domain>
+griklabs relay domains get <domain-id>
 griklabs relay domains list
 griklabs relay sandbox list [--limit n]
 griklabs relay sandbox get <message-id>
@@ -123,6 +125,24 @@ size and creation time; `get` adds whether it parsed, whether it has an HTML par
 source, the HTML body and attachment content are never shown, in either format. In JSON, `sandbox list`
 is `{"messages": [...]}` and `get` has `"text": null` when there is no text body; every field is
 always present. A missing message exits 4 with `sandbox_message_not_found`.
+
+`relay domains add` adds a sending domain and prints the DNS record that proves you own it; `get`
+shows the domain with every record to publish (ownership, DKIM, return path, DMARC and fallback) and
+the status of each. The CLI sends the domain exactly as you type it and makes one request, never a
+retry; the API refuses a bad domain with `invalid_domain` and one already added with
+`domain_already_claimed`, both exit 4. `get` is also how you check verification: run it again
+after publishing, and it exits 0 whatever the status, so scripts read `status` from JSON. Record
+names and values are printed in full, to copy into DNS. The domain ID must be a UUID. From a new
+domain to a live send:
+
+```
+griklabs relay domains add shop.example          # prints the ID and the ownership record
+# publish that record in your DNS, then:
+griklabs relay domains get <domain-id>           # publish the other records; repeat until the status is verified
+griklabs relay send --from you@shop.example --to <address> --subject Hi --text Hello
+```
+
+In JSON, `add` and `get` print one object; every field is always present, `null` when absent.
 
 ### Exit codes
 
@@ -191,9 +211,9 @@ Cursor: add this to `~/.cursor/mcp.json`.
 Desktop apps may not have `~/.local/bin` in their PATH. If one cannot find `griklabs`, use the
 full path that `command -v griklabs` prints as the `command`.
 
-There are 19 tools. Twelve only read: `uptime_list_monitors`, `cron_list_jobs`, `cron_list_runs`,
+There are 20 tools. Thirteen only read: `uptime_list_monitors`, `cron_list_jobs`, `cron_list_runs`,
 `cron_get_run`, `email_check`, `keys_list`, `limits_get`, `relay_list_messages`,
-`relay_get_message`, `relay_list_domains`, `relay_list_sandbox` and
+`relay_get_message`, `relay_list_domains`, `relay_get_domain`, `relay_list_sandbox` and
 `relay_get_sandbox_message`. Seven change things: `uptime_create_monitor`,
 `uptime_pause_monitor`, `uptime_resume_monitor`, `cron_create_job`, `cron_pause_job`,
 `cron_resume_job` and `relay_send`. The two pause tools are marked destructive, because they
@@ -206,6 +226,7 @@ that change things: text an assistant reads, such as a web page, can talk it int
 test sends too, because a client reads the mark on the tool, not the call. It takes no
 attachments or custom headers. `relay_list_messages` shows live messages only; `relay_list_sandbox` and `relay_get_sandbox_message`
 read the test ones, and show the text body cut at 4000 characters.
+`relay_get_domain` shows a domain with its DNS records and their status; call it again to check verification. It changes nothing. Adding a domain is CLI-only.
 
 Results are compact JSON. Lists take an optional `limit` (1 to 100, default 20) and say `more`.
 URLs are shown without user info, query and fragment, and long text is cut. A call to
