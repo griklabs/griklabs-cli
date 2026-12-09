@@ -337,6 +337,28 @@ type Attachment struct {
 	Filename    string  `json:"filename"`
 }
 
+// Challenge defines model for Challenge.
+type Challenge struct {
+	Name  string `json:"name"`
+	Type  string `json:"type"`
+	Value string `json:"value"`
+}
+
+// ClaimDomainRequest defines model for ClaimDomainRequest.
+type ClaimDomainRequest struct {
+	Domain string `json:"domain"`
+}
+
+// ClaimResponse defines model for ClaimResponse.
+type ClaimResponse struct {
+	Challenge Challenge `json:"challenge"`
+	ClaimedAt time.Time `json:"claimed_at"`
+	Domain    string    `json:"domain"`
+	ExpiresAt time.Time `json:"expires_at"`
+	Id        string    `json:"id"`
+	Status    string    `json:"status"`
+}
+
 // Delivery defines model for Delivery.
 type Delivery struct {
 	AttemptCount  int             `json:"attempt_count"`
@@ -555,6 +577,9 @@ type ListSandboxMessagesParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// ClaimDomainJSONRequestBody defines body for ClaimDomain for application/json ContentType.
+type ClaimDomainJSONRequestBody = ClaimDomainRequest
+
 // SendMessageJSONRequestBody defines body for SendMessage for application/json ContentType.
 type SendMessageJSONRequestBody = SendMessageRequest
 
@@ -635,6 +660,17 @@ type ClientInterface interface {
 	// ListDomains performs a GET /v1/domains (the `ListDomains` operationId) request.
 	ListDomains(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ClaimDomainWithBody performs a POST /v1/domains (the `ClaimDomain` operationId) request,
+	// with any type of body and a specified content type.
+	ClaimDomainWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClaimDomain performs a POST /v1/domains (the `ClaimDomain` operationId) request.
+	// Takes a body of the `application/json` content type.
+	ClaimDomain(ctx context.Context, body ClaimDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetDomain performs a GET /v1/domains/{id} (the `GetDomain` operationId) request.
+	GetDomain(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListMessages performs a GET /v1/messages (the `ListMessages` operationId) request.
 	ListMessages(ctx context.Context, params *ListMessagesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -659,6 +695,47 @@ type ClientInterface interface {
 // ListDomains performs a GET /v1/domains (the `ListDomains` operationId) request.
 func (c *Client) ListDomains(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListDomainsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimDomainWithBody performs a POST /v1/domains (the `ClaimDomain` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) ClaimDomainWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimDomainRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimDomain performs a POST /v1/domains (the `ClaimDomain` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) ClaimDomain(ctx context.Context, body ClaimDomainJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimDomainRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetDomain performs a GET /v1/domains/{id} (the `GetDomain` operationId) request.
+func (c *Client) GetDomain(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDomainRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -759,6 +836,80 @@ func NewListDomainsRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := "/v1/domains"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewClaimDomainRequest calls the generic ClaimDomain builder with application/json body
+func NewClaimDomainRequest(server string, body ClaimDomainJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewClaimDomainRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewClaimDomainRequestWithBody constructs an http.Request for the ClaimDomain method, with any body, and a specified content type
+func NewClaimDomainRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/domains"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetDomainRequest constructs an http.Request for the GetDomain method
+func NewGetDomainRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/domains/" + pathParam0
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -1095,4 +1246,4 @@ func (c *Client) applyEditors(ctx context.Context, req *http.Request, additional
 
 // Replies are decoded by package api.
 
-// Spec SHA-256: 3056f2d94e7c6bcef6a51b2daa4481146363f742ecda39fbe48498d9642609ab
+// Spec SHA-256: 8a8ec7974a49e44d0d9e77c9d2d3fe1f38fa04dc8b1cce43545c53d653d873f7

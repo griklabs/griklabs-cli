@@ -250,6 +250,103 @@ func (c *Client) RelayDomains(ctx context.Context) ([]RelayDomain, error) {
 	return out, nil
 }
 
+// DomainChallenge is the DNS record that proves the ownership of a domain.
+type DomainChallenge struct {
+	Type  string `json:"type"`
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// RelayClaim is a newly added sending domain with its ownership challenge.
+type RelayClaim struct {
+	ID        string          `json:"id"`
+	Domain    string          `json:"domain"`
+	Status    string          `json:"status"`
+	ClaimedAt time.Time       `json:"claimed_at"`
+	ExpiresAt time.Time       `json:"expires_at"`
+	Challenge DomainChallenge `json:"challenge"`
+}
+
+// RelayDNSRecord is a DNS record to publish for a domain, with its status.
+type RelayDNSRecord struct {
+	Purpose  string `json:"purpose"`
+	Type     string `json:"type"`
+	Name     string `json:"name"`
+	Value    string `json:"value"`
+	Required bool   `json:"required"`
+	Status   string `json:"status"`
+}
+
+// RelayDomainDetail is a sending domain with the DNS records to publish.
+type RelayDomainDetail struct {
+	ID         string           `json:"id"`
+	Domain     string           `json:"domain"`
+	Status     string           `json:"status"`
+	ClaimedAt  time.Time        `json:"claimed_at"`
+	VerifiedAt *time.Time       `json:"verified_at"`
+	ExpiresAt  *time.Time       `json:"expires_at"`
+	Fallback   string           `json:"fallback"`
+	Records    []RelayDNSRecord `json:"records"`
+}
+
+// ClaimRelayDomain adds a sending domain, sent as given, in one request and
+// never retries: a rerun is answered with domain_already_claimed.
+func (c *Client) ClaimRelayDomain(ctx context.Context, domain string) (*RelayClaim, error) {
+	body := relay.ClaimDomainRequest{Domain: domain}
+	var g relay.ClaimResponse
+	if err := c.Call(ctx, "relay", func(server string) (*http.Request, error) {
+		return relay.NewClaimDomainRequest(server, body)
+	}, &g); err != nil {
+		return nil, err
+	}
+	ch := g.Challenge
+	if g.Id == "" || g.ClaimedAt.IsZero() || g.ExpiresAt.IsZero() || ch.Type == "" || ch.Name == "" || ch.Value == "" {
+		return nil, c.unexpectedAt("relay")
+	}
+	return &RelayClaim{
+		ID:        c.clean(g.Id),
+		Domain:    c.clean(g.Domain),
+		Status:    c.clean(g.Status),
+		ClaimedAt: g.ClaimedAt.UTC(),
+		ExpiresAt: g.ExpiresAt.UTC(),
+		Challenge: DomainChallenge{Type: c.clean(ch.Type), Name: c.clean(ch.Name), Value: c.clean(ch.Value)},
+	}, nil
+}
+
+// RelayDomain returns one sending domain with its DNS records. Fetching it is
+// also how its verification is checked.
+func (c *Client) RelayDomain(ctx context.Context, id string) (*RelayDomainDetail, error) {
+	if !ValidID(id) {
+		return nil, ErrInvalidID
+	}
+	var g relay.Domain
+	if err := c.Call(ctx, "relay", func(server string) (*http.Request, error) {
+		return relay.NewGetDomainRequest(server, id)
+	}, &g); err != nil {
+		return nil, err
+	}
+	if g.Id == "" || g.ClaimedAt.IsZero() {
+		return nil, c.unexpectedAt("relay")
+	}
+	d := &RelayDomainDetail{
+		ID:         c.clean(g.Id),
+		Domain:     c.clean(g.Domain),
+		Status:     c.clean(string(g.Status)),
+		ClaimedAt:  g.ClaimedAt.UTC(),
+		VerifiedAt: utc(g.VerifiedAt),
+		ExpiresAt:  utc(g.ExpiresAt),
+		Fallback:   c.clean(string(g.Fallback)),
+		Records:    make([]RelayDNSRecord, 0, len(g.Records)),
+	}
+	for _, r := range g.Records {
+		d.Records = append(d.Records, RelayDNSRecord{
+			Purpose: c.clean(string(r.Purpose)), Type: c.clean(r.Type), Name: c.clean(r.Name),
+			Value: c.clean(r.Value), Required: r.Required, Status: c.clean(r.Status),
+		})
+	}
+	return d, nil
+}
+
 // RelayRecipient is one recipient of a sandbox message.
 type RelayRecipient struct {
 	Address string `json:"address"`

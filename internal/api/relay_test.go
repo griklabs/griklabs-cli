@@ -158,3 +158,32 @@ func TestRelaySandboxMessageDropsHiddenParts(t *testing.T) {
 		}
 	}
 }
+
+func TestRelayDomainRefusesBadID(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("sent a request") }))
+	defer srv.Close()
+	for _, id := range []string{testKey, "..", ""} {
+		_, err := newClient(srv).RelayDomain(context.Background(), id)
+		if !errors.Is(err, ErrInvalidID) || strings.Contains(err.Error(), testKey) {
+			t.Errorf("id %q: err = %v", id, err)
+		}
+	}
+}
+
+func TestClaimRelayDomainSendsOneRequest(t *testing.T) {
+	var n int
+	var body string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n++
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	if _, err := newClient(srv).ClaimRelayDomain(context.Background(), "Shop.Example"); err == nil {
+		t.Error("no error on a 500")
+	}
+	if n != 1 || body != `{"domain":"Shop.Example"}` {
+		t.Errorf("%d requests, body %q", n, body)
+	}
+}

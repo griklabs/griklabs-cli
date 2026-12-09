@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -15,7 +16,7 @@ const relayUsage = `Usage: griklabs relay <subcommand>
 Subcommands:
   send       send an email
   messages   list the sent messages and show one
-  domains    list the sending domains
+  domains    add, check and list the sending domains
   sandbox    list the test messages and show one
 `
 
@@ -36,6 +37,8 @@ Subcommands:
 const relayDomainsUsage = `Usage: griklabs relay domains <subcommand>
 
 Subcommands:
+  add    add a sending domain and show the record that proves you own it
+  get    show a domain with the DNS records to publish and their status
   list   list the sending domains
 `
 
@@ -77,7 +80,7 @@ func (a *app) relaySandboxGroup(args []string) error {
 }
 
 func (a *app) relayDomainsGroup(args []string) error {
-	return a.group("relay domains", relayDomainsUsage, []command{{"list", a.relayDomainsList}}, args)
+	return a.group("relay domains", relayDomainsUsage, []command{{"add", a.relayDomainsAdd}, {"get", a.relayDomainsGet}, {"list", a.relayDomainsList}}, args)
 }
 
 func (a *app) relaySend(args []string) error {
@@ -278,6 +281,104 @@ func (a *app) relayDomainsList(args []string) error {
 		rows = append(rows, []string{d.ID, d.Domain, d.Status, stamp(d.VerifiedAt)})
 	}
 	return writeTable(a.out, []string{"ID", "DOMAIN", "STATUS", "VERIFIED"}, rows)
+}
+
+func (a *app) relayDomainsAdd(args []string) error {
+	p, err := a.parseCmd(cmdSpec{name: "relay domains add", output: true, arg: "domain"}, args)
+	if err != nil || p.handled {
+		return err
+	}
+	if strings.TrimSpace(p.arg) == "" {
+		return usageErr(errors.New(`relay domains add needs a domain (run "griklabs relay domains add -h")`))
+	}
+	c, err := a.newClient(p.domain)
+	if err != nil {
+		return err
+	}
+	r, err := c.ClaimRelayDomain(context.Background(), p.arg)
+	if err != nil {
+		return err
+	}
+	if p.format == formatJSON {
+		err = writeJSON(a.out, r)
+	} else {
+		err = a.printRelayClaim(r)
+	}
+	if err != nil {
+		return err
+	}
+	if a.errOut != nil {
+		_, _ = fmt.Fprintf(a.errOut, "Publish this record, then run \"griklabs relay domains get %s\" until the status is verified.\n", r.ID)
+	}
+	return nil
+}
+
+func (a *app) printRelayClaim(r *api.RelayClaim) error {
+	err := writeFields(a.out, "", [][2]string{
+		{"ID", r.ID},
+		{"Domain", r.Domain},
+		{"Status", r.Status},
+		{"Claimed", stamp(&r.ClaimedAt)},
+		{"Expires", stamp(&r.ExpiresAt)},
+	})
+	if err != nil {
+		return err
+	}
+	if _, err := a.out.Write([]byte("\n")); err != nil {
+		return err
+	}
+	return writeTable(a.out, []string{"TYPE", "NAME", "VALUE"}, [][]string{
+		{oneLine(r.Challenge.Type), oneLine(r.Challenge.Name), oneLine(r.Challenge.Value)},
+	})
+}
+
+func (a *app) relayDomainsGet(args []string) error {
+	p, err := a.parseCmd(cmdSpec{name: "relay domains get", output: true, arg: "domain-id"}, args)
+	if err != nil || p.handled {
+		return err
+	}
+	if err := checkID(p, "domain"); err != nil {
+		return err
+	}
+	c, err := a.newClient(p.domain)
+	if err != nil {
+		return err
+	}
+	d, err := c.RelayDomain(context.Background(), p.arg)
+	if err != nil {
+		return err
+	}
+	if p.format == formatJSON {
+		return writeJSON(a.out, d)
+	}
+	return a.printRelayDomain(d)
+}
+
+func (a *app) printRelayDomain(d *api.RelayDomainDetail) error {
+	err := writeFields(a.out, "", [][2]string{
+		{"ID", d.ID},
+		{"Domain", d.Domain},
+		{"Status", d.Status},
+		{"Claimed", stamp(&d.ClaimedAt)},
+		{"Verified", stamp(d.VerifiedAt)},
+		{"Expires", stamp(d.ExpiresAt)},
+		{"Fallback", oneLine(d.Fallback)},
+	})
+	if err != nil {
+		return err
+	}
+	if len(d.Records) == 0 {
+		_, err := a.out.Write([]byte("\nRecords:  -\n"))
+		return err
+	}
+	if _, err := a.out.Write([]byte("\n")); err != nil {
+		return err
+	}
+	rows := make([][]string, 0, len(d.Records))
+	for _, r := range d.Records {
+		rows = append(rows, []string{oneLine(r.Purpose), oneLine(r.Type), oneLine(r.Name), oneLine(r.Value), yesNo(&r.Required), oneLine(r.Status)})
+	}
+	return writeTable(a.out, []string{"PURPOSE", "TYPE", "NAME", "VALUE", "REQUIRED", "STATUS"}, rows)
 }
 
 func (a *app) relaySandboxList(args []string) error {
