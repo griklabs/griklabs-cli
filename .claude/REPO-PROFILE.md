@@ -35,6 +35,16 @@ C1 is not an epic: its plan is `docs/C1.md`. Other work comes from GitHub issues
 - **needs running**: nothing. `GOWORK=off`, which devenv sets.
 - **Required CI check**: `CI OK`
 
+- **Doc-only skip**: `/issue` Phase 3 skips the command above when every changed
+  file matches this block (dev-tools' `verify-skip.sh` decides, never the agent).
+  No test or lint target reads these files today.
+  Before adding a test or lint that reads a listed `.md`, exclude that file here.
+
+```verify-skip
+*.md
+docs/**/*.md
+```
+
 ## Datastores and their proofs
 
 None.
